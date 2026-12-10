@@ -133,14 +133,23 @@ astralx -i /path/to/gene_trees.tre --recommend --json   # for scripts and agents
 
 `--recommend` parses the trees and builds the S1 candidate set, then stops; the
 method ranking for a broader search space is extrapolated from S1 unless
-`--deep` builds that space for exact work counts. Example (angiosperms on a
-laptop with an RTX 3050 and 15 GB of RAM):
+`--deep` builds that space for exact work counts. The expected run time adds
+the predicted weight phase to the time measured up to it. Example
+(angiosperms on a laptop with an RTX 3050 and 15 GB of RAM):
 
 ```
 Search space         -> S1   (unsaturated input; forced)
-  why: unseen-cluster mass 0.697 >= 0.04, missing data 15.2% >= 5%: the gene trees may lack clusters of the species tree
-  why: S3 would need ~7.5 GB of memory, 5.9 GB usable
-  why: S2 would need ~7.1 GB of memory, 5.9 GB usable
+  why: unseen-cluster mass 0.698 >= 0.04, missing data 15.2% >= 5%: the gene trees may lack clusters of the species tree
+  why: S3 would need ~7.5 GB of memory, 6.1 GB usable
+  why: S2 would need ~7.1 GB of memory, 6.1 GB usable
+  mode  memory (predicted)  time vs S1 (rough)  expected run time  fits
+  S1    3.7 GB              1.0x                9.5 min            yes   <- chosen
+  S2    7.1 GB              2.1x                ~19.8 min          no
+  S3    7.5 GB              2.3x                ~21.8 min          no
+  expected run time in S1: 11.6 s measured up to the weight phase + 9.3 min predicted weight phase + 150 ms for the remaining stages
+  (S1 on incomplete gene trees can leave unresolved nodes, whose exact final scoring adds time not included in its estimate)
+  (weight phase rough: the cost constants were not measured on this GPU class)
+
 Intersection method  -> I3 postorder propagation   (clear; next best I2 is 3.1x slower)
 ```
 
