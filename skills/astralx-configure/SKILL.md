@@ -1,0 +1,129 @@
+---
+name: astralx-configure
+description: Choose, explain or troubleshoot an ASTRAL-X configuration (search space S1/S2/S3, intersection method I1-I4, GPU or CPU, memory) for a set of gene trees on a given machine. Use when setting up or reviewing an ASTRAL-X run, when a run is slow or runs out of memory, or when someone asks which ASTRAL-X options to use and why.
+---
+
+# Configuring ASTRAL-X
+
+ASTRAL-X infers a species tree from gene trees by dynamic programming over a set
+of candidate clusters X. Two choices shape a run:
+
+- the **search space** (which clusters and DP transitions are considered):
+  S1 tree-local, S2 cross-tree-augmented, S3 expanded;
+- the **intersection method** (how the quartet weights of the candidate
+  tripartitions are counted): I1 smaller-side traversal, I2 prefix sums,
+  I3 postorder propagation, I4 bitwise.
+
+The search space can change the inferred tree; the intersection method never
+does (all four compute identical weights; only time and memory differ).
+
+This skill is knowledge to reason with, not a fixed procedure. ASTRAL-X already
+chooses both settings itself by default; your job is usually to read its
+report, check it against what the user cares about, and explain it.
+
+## Start here
+
+1. **Ask ASTRAL-X.** `astralx -i genes.tre --recommend --json` profiles the input
+   on this machine and prints the choice it would make, the reasons, and the
+   predicted time and memory of every option, without running the inference.
+   It takes seconds to minutes (it builds the S1 candidate set). Add `--deep`
+   to also build the chosen broader space, for exact method predictions.
+2. **Read the profile** (see "What the numbers mean"). Decide whether the
+   user's priorities differ from the defaults: accuracy at any cost, a time
+   budget, a GPU shared with others, a pipeline that must be reproducible on
+   other machines.
+3. **Run.** With no `--search-space` / `--intersection-method` flags the run uses
+   the automatic choices. Override only for a reason you can state.
+4. **Report** the chosen search space and method, the main reason for each,
+   the confidence label, and the expected time and memory. The run summary
+   prints the choices actually made (`Search space`, `Intersection`).
+
+For reproducible pipelines, record the chosen search space and pass it
+explicitly in later runs: the automatic choice depends on free memory, so
+another machine may choose a different space (and possibly a different tree).
+Method choices are safe to leave on auto: they never change the result.
+
+## The options
+
+| Search space | Candidates | Extra cost | Pays off when |
+|---|---|---|---|
+| S1 tree-local | Clusters and transitions of the gene trees themselves (plus full-taxon complements for incomplete trees) | baseline | Many genes per taxon, little missing data: the trees already contain the species tree's clusters |
+| S2 cross-tree-augmented | S1 + clusters of the completed gene trees and a UPGMA guide tree; transitions between any disjoint candidate pair whose union is a candidate | n x n similarity matrix (memory); 1.3-1.7x S1 time when saturated, 2-4x when not | Missing taxa; high discordance; candidates absent from individual trees |
+| S3 expanded | S2 + consensus-guided expansion | somewhat more memory than S2; 1.0-1.5x S2 time | Few genes relative to taxa, heavy missing data or discordance |
+
+| Method | Dominant work (per candidate) | Strong when | Weak when |
+|---|---|---|---|
+| I1 smaller-side traversal | walk the smaller side of each tripartition; on GPU a warp waits for its slowest lane | balanced, repetitive gene trees | caterpillar-like trees (O(n^3 k^2) worst case; 9-10x slower in benchmarks) |
+| I2 prefix sums | per gene tree: two prefix rows (ceil(L/256) block steps) + its unique tripartitions | general purpose, n up to a few thousand, moderate k | GPU with gene trees of thousands of leaves (fewer blocks fit in shared memory); thousands of tiny gene trees (one block synchronisation per tree) |
+| I3 postorder propagation | one pass over the postorder tokens of all gene trees | very large gene trees; many gene trees; very stable cost per node | VRAM for cluster bitsets: (clusters + k) x ceil(n/64) x 8 bytes |
+| I4 bitwise | popcounts over ceil(n/64)-word bitsets of all unique tripartitions | small n (one or two words) | n in the thousands (W words per test) |
+
+## What the numbers mean (`--recommend --json`)
+
+- `input.taxa` n, `gene_trees` k, `missing_fraction`: share of absent
+  (gene, taxon) pairs; `incomplete_trees`; `polytomous_trees`;
+  `mean_imbalance` (0 balanced, 1 caterpillar).
+- `unseen_cluster_mass` u: Good-Turing estimate of the chance that a cluster
+  of a new gene tree is absent from all trees at hand (share of cluster
+  occurrences seen in only one tree). Small u: the trees saturate the candidate
+  space. Large u: either undersampling (few genes, high discordance, missing
+  data) or gene-tree estimation error (noisy trees each contribute unique
+  clusters). The second does not call for a broader space when there are many
+  genes per taxon: see the avian example below.
+- `search_space.options[]`: predicted peak host memory and rough time relative
+  to S1 for each mode, and whether it fits the usable memory (90% of the
+  smaller of the JVM heap and free RAM).
+- `intersection_method.estimates[]`: predicted weight-phase time per method,
+  GPU/host memory, and a note when a method is slowed or falls back to CPU.
+  `confidence`: `clear` (runner-up predicted >= 2x slower), `likely`
+  (>= 1.25x), `close call` (either is fine).
+
+## How the automatic choices are made
+
+**Search space** (decided right after parsing):
+1. u < 0.05 and missing data < 5%: S1 (saturated).
+2. Otherwise "strongly undersampled" if u >= 0.30, missing >= 20%, fewer than
+   0.1 genes per taxon, or >= 50% polytomous gene trees: S3 if it fits.
+3. Otherwise S2 if it fits.
+4. A mode that does not fit in memory is replaced by the next narrower one; the
+   report says how much memory the broader mode would need.
+`--auto-time-factor F` also rejects modes predicted to take more than F x S1.
+
+**Intersection method** (decided at the start of each weight computation,
+when the candidates are known exactly): predicted time = a + b|Y| + r_m x
+(dominant operation count of method m), constants fitted per device class
+(RTX 4090 and RTX 3070 measured; other GPUs scaled by SMs x clock; CPU
+separately). Methods whose resident data exceed 80% of free VRAM are costed as
+their CPU fallback. Fastest wins; within 10% of the fastest, prefix sums is kept.
+
+## Situations
+
+- **Incomplete gene trees (missing taxa).** S1 has no completion and can be
+  far off (benchmarks: 50% missing data, RF 0.86-0.89 with S1 vs 0-0.014 with
+  S2, and S2 was faster). Use S2/S3 whenever it fits.
+- **Few genes, many taxa** (k/n well below 1, e.g. angiosperms 353 genes x
+  9,524 taxa): S3 if memory allows; the paper's angiosperm tree used S3 + I3.
+- **Many genes, few taxa** (e.g. avian-48: 14,446 genes x 48 taxa): u is high
+  (0.59) because estimated gene trees are noisy, yet S1 gave a tree as close to
+  the reference as S2/S3 (RF 0.156 vs 0.178) in 3.9 s vs 33 s. If time matters,
+  S1 is defensible; say so. For the method, I3 or I4 (I2 is slowest here).
+- **Host memory error (OutOfMemoryError).** Raise the JVM heap (`-Xmx`) if the
+  machine has the RAM; otherwise use a narrower search space. S2/S3 need about
+  36-40 bytes x n^2 on top of S1 for n <= 46,340 (12-16 bytes x n^2 above, packed
+  matrices): 10k taxa ~ 4 GB, 30k ~ 36 GB, 100k ~ 160 GB.
+- **GPU memory.** Each method's resident data is in the report. I3/I4 hold
+  cluster bitsets and can exceed small GPUs at large n; auto then costs them as
+  CPU fallback. A GPU shared with other jobs: free VRAM is measured at the
+  moment of the decision.
+- **Weight phase slow.** Check which method ran (`Intersection` in the summary,
+  `[autoconf] method=` in the log) and compare with the `--recommend` ranking.
+  A "close call" means the runner-up was predicted within 25%; trying it is
+  cheap if the weight phase dominates the run.
+- **No GPU.** On the CPU, I1 and I2 run the same code; I3/I4 are often faster
+  for small n. Threads (`-t`) divide the kernel time.
+
+## Evidence
+
+Benchmark tables (methods by dataset and device, search-space accuracy by
+coverage, memory checks) are in [reference.md](reference.md). Cite them when
+explaining a choice.

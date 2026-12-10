@@ -81,11 +81,13 @@ may be relative to the current directory or absolute. When `-o` is omitted the
 species tree is written to standard output; `--log-file FILE` additionally
 saves the run messages.
 
-The defaults are `--auto`, `--search-space S1`, and `--intersection-method I2`:
-ASTRAL-X tries CUDA first, falls back to CPU when CUDA is unavailable, uses the
-smallest search space, and computes quartet weights with prefix-sum
-intersections. Use `--cpu` to force CPU execution, `--gpu-strict` to fail
-instead of falling back, and `-t N` to set the number of CPU worker threads.
+The defaults are `--auto`, `--search-space auto`, and `--intersection-method auto`:
+ASTRAL-X tries CUDA first and falls back to CPU when CUDA is unavailable; it
+chooses the search space from a profile of the input gene trees and the free
+memory, and the intersection method from the exact amount of work each method
+would do on this device (see [Choosing a configuration](#choosing-a-configuration)).
+Use `--cpu` to force CPU execution, `--gpu-strict` to fail instead of falling
+back, and `-t N` to set the number of CPU worker threads.
 
 The quartet score printed at the end always uses the native input gene-tree
 topology, including unresolved multifurcations, and respects `--taxa-file` when
@@ -111,6 +113,60 @@ topologies across trees rather than using only tree-local ones:
 astralx -i /path/to/gene_trees.tre -o /path/to/species_tree.tre \
   --search-space S2 --intersection-method I2
 ```
+
+## Choosing a configuration
+
+ASTRAL-X has three search spaces (S1-S3) and four intersection methods (I1-I4).
+By default it chooses both itself, from the input and the machine, at almost no
+cost: the input profile takes one pass over the gene trees right after parsing,
+and the method is chosen when the candidate set is known exactly, just before
+the quartet weights are computed. The run log and the final summary say what
+was chosen and why.
+
+To see the choice before running, with the reasons and the predicted time and
+memory of every option:
+
+```bash
+astralx -i /path/to/gene_trees.tre --recommend          # human-readable
+astralx -i /path/to/gene_trees.tre --recommend --json   # for scripts and agents
+```
+
+`--recommend` parses the trees and builds the S1 candidate set, then stops; the
+method ranking for a broader search space is extrapolated from S1 unless
+`--deep` builds that space for exact work counts. Example (angiosperms on a
+laptop with an RTX 3050 and 15 GB of RAM):
+
+```
+Search space         -> S1   (strongly undersampled input; forced)
+  why: unseen-cluster mass 0.70, 0.04 genes per taxon
+  why: S2 would need ~7.1 GB of memory, 5.4 GB usable
+Intersection method  -> I3 postorder propagation   (clear; next best I2 is 2.7x slower)
+```
+
+How the choices are made:
+
+- **Search space.** The deciding quantity is how completely the gene trees
+  cover the clusters of the species tree. ASTRAL-X estimates it by the share of
+  gene-tree clusters seen in only one tree (Good-Turing unseen mass), together
+  with the missing-data fraction and the number of genes per taxon. Saturated
+  inputs get S1 (broader spaces returned the same tree in every such benchmark,
+  at 1.3-1.7x the time); unsaturated or incomplete inputs get S2, and strongly
+  undersampled ones S3, when their memory (an n x n similarity matrix) fits;
+  otherwise the broadest mode that fits, with a note.
+- **Intersection method.** Each method's time is predicted from its dominant
+  operation count on the actual candidates (the complexity analysis of the
+  paper), with constants measured per device; resident data that would not fit
+  in GPU memory is costed as the CPU fallback. The fastest method wins; within
+  10% of the fastest, prefix sums is kept. The confidence (clear, likely, close
+  call) is the predicted margin over the runner-up.
+
+Explicit `--search-space S1|S2|S3` and `--intersection-method I1|I2|I3|I4`
+always take precedence, as do the individual search controls listed by
+`astralx --help`. `--auto-time-factor F` keeps the automatic search space from
+choosing a mode predicted to take more than F times as long as S1.
+
+An agent skill with the same knowledge, written for coding agents that set up
+ASTRAL-X runs, is in [`skills/astralx-configure`](skills/astralx-configure/SKILL.md).
 
 To score a given species tree instead of inferring one:
 
@@ -177,13 +233,14 @@ Quartet weights are still calculated from the original gene trees.
 
 | Preset | Search space | What it enables |
 |---|---|---|
-| **S1** | Incomplete, local | Uses topology candidates found directly within each original gene tree. Fastest and the default. |
+| **S1** | Incomplete, local | Uses topology candidates found directly within each original gene tree. Fastest. |
 | **S2** | Complete, full | Completes incomplete gene trees, constructs a distance-based guide tree, and combines compatible candidates across trees. Recommended broader search. |
 | **S3** | Exhaustive | Includes everything in S2, then adds consensus-derived candidates, denser nearest-neighbour groups, remaining consensus-polytomy resolutions, large-polytomy handling, and resolutions derived from polytomous input gene trees. |
 
 Moving from S1 to S3 progressively broadens the candidate topology set. A
 larger preset can increase runtime and memory substantially and is not
-guaranteed to change the inferred tree.
+guaranteed to change the inferred tree. `--search-space auto` (the default)
+chooses among them as described in [Choosing a configuration](#choosing-a-configuration).
 
 By default, inference detects input polytomies and refines them to binary trees
 with the deterministic first-pair algorithm used by
@@ -217,10 +274,11 @@ memory use and performance strategy.
 
 | Method | Name | Typical use |
 |---|---|---|
-| **I1** | Smaller-side traversal | Low auxiliary memory; directly walks the smaller side of each intersection. |
-| **I2** | Prefix sum | General-purpose default with constant-time range intersections. |
-| **I3** | Simple tree walk | Lean traversal that is often useful with very large full-search candidate sets. |
-| **I4** | Bitset | Popcount-based path, usually strongest for smaller taxon sets and many gene trees. |
+| **auto** | (default) | Chooses one of the four below for each weight computation. |
+| **I1** | Smaller-side traversal | Low auxiliary memory; directly walks the smaller side of each intersection. Slow on caterpillar-like gene trees. |
+| **I2** | Prefix sum | General-purpose, with constant-time range intersections. On GPUs it slows down when gene trees have thousands of leaves (fewer thread blocks fit in shared memory) and when there are thousands of very small gene trees. |
+| **I3** | Postorder propagation (simple tree walk) | Cost proportional to the gene-tree nodes, with a very stable rate; fastest for very large gene trees and often for many small ones. |
+| **I4** | Bitset | Popcount-based path, strongest for small taxon sets. |
 
 For example, `--im I3` and `--weight-intersection-method simple-tree-walk` are
 equivalent; both forms are accepted.

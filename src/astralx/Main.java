@@ -1018,9 +1018,19 @@ public class Main {
               -vv | -vvv                       Debug or trace logging
 
             Search and scoring:
-              --search-space S1..S3            Friendly search-space preset (default: S1)
-              --intersection-method I1..I4     Friendly scoring method (default: I2)
-              --im I1..I4                      Short form of --intersection-method
+              --search-space auto|S1..S3       Search-space preset (default: auto, chosen
+                                               from the input profile and free memory)
+              --intersection-method auto|I1..I4
+                                               Intersection method (default: auto, chosen at
+                                               the weight phase from exact work counts)
+              --im auto|I1..I4                 Short form of --intersection-method
+              --recommend                      Report the configuration auto would use, with
+                                               reasons and predicted time/memory; no inference
+              --json                           With --recommend: machine-readable report
+              --deep                           With --recommend: build the chosen search space
+                                               for exact method predictions (slower)
+              --auto-time-factor F             Auto search space: avoid modes predicted to take
+                                               more than F times S1 (default: no limit)
               --search-mode local|full         Legacy/advanced DP search control
               --weight-intersection-method M   Legacy alias; named values remain supported
               --large-n-score-type T            int128 (exact) | double
