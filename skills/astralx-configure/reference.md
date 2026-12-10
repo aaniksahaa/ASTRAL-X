@@ -106,10 +106,12 @@ kept for the reported score), median 1.12x the time, max 1.86x. In the paper's
 scale sweep (23 conditions, up to 75,000 taxa) S3 took 0.97-1.16x the time and
 0.91-1.18x the memory of S2.
 
-The paper's scale sweep (up to 75,000 taxa, 1,000 genes, moderate ILS; u =
-0.0068 at 10,000 and 0.0072 at 50,000 taxa, i.e. saturated) found RF of S1, S2
-and S3 within 0.0004 of each other at every size, while S2 took 3-5x the time
-of S1 at 25-75k taxa (40k: 1,124 s vs 319 s; 75k: 6,463 s vs 1,238 s).
+The paper's scale sweep (moderate ILS; up to 75,000 taxa with 1,000 genes and
+up to 200,000 genes on 1,000 taxa; u = 0.0068 at 10,000 and 0.0072 at 50,000
+taxa, i.e. saturated): S2/S3 lowered the RF rate of S1 by at most 0.0014 (1,000
+taxa with 5,000 genes, about 1.4 edges, at 3.4x the time) and by at most 0.0003
+at 25,000-75,000 taxa, where S2 took 3-5x the time of S1 (40k: 1,124 s vs
+319 s; 75k: 6,463 s vs 1,238 s).
 
 ## Memory
 
