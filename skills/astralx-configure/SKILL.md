@@ -68,8 +68,8 @@ Method choices are safe to leave on auto: they never change the result.
   occurrences seen in only one tree). Small u: the trees saturate the candidate
   space. Large u: either undersampling (few genes, high discordance, missing
   data) or gene-tree estimation error (noisy trees each contribute unique
-  clusters). The second does not call for a broader space when there are many
-  genes per taxon: see the avian example below.
+  clusters). In the benchmarks a broader space found a better-scoring tree in
+  both cases (see the avian example below).
 - `search_space.options[]`: predicted peak host memory and rough time relative
   to S1 for each mode, and whether it fits the usable memory (90% of the
   smaller of the JVM heap and free RAM).
@@ -104,9 +104,10 @@ their CPU fallback. Fastest wins; within 10% of the fastest, prefix sums is kept
 - **Few genes, many taxa** (k/n well below 1, e.g. angiosperms 353 genes x
   9,524 taxa): S3 if memory allows; the paper's angiosperm tree used S3 + I3.
 - **Many genes, few taxa** (e.g. avian-48: 14,446 genes x 48 taxa): u is high
-  (0.59) because estimated gene trees are noisy, yet S1 gave a tree as close to
-  the reference as S2/S3 (RF 0.156 vs 0.178) in 3.9 s vs 33 s. If time matters,
-  S1 is defensible; say so. For the method, I3 or I4 (I2 is slowest here).
+  (0.43) because estimated gene trees are noisy. S2/S3 raised the quartet score
+  by 0.22% over S1 (and moved one edge away from the published tree, which was
+  itself inferred with ASTRAL's narrower search space), in 33-36 s vs 3.9 s.
+  Auto picks S3. For the method, I3 or I4 (I2 is slowest here).
 - **Host memory error (OutOfMemoryError).** Raise the JVM heap (`-Xmx`) if the
   machine has the RAM; otherwise use a narrower search space. S2/S3 need about
   36-40 bytes x n^2 on top of S1 for n <= 46,340 (12-16 bytes x n^2 above, packed

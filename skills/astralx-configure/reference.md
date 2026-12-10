@@ -61,14 +61,23 @@ to the published tree on biological data) by unseen-cluster mass u:
 | Balanced species tree, short branches | 0.28 | 0 | 0.10-0.21 / 0 / 0 | 2.5-2.8 |
 | Caterpillar species tree, 1000 genes | 0.14 | 0 | 0 / 0 / 0 | 2.9-4.3 |
 | SimPhy, 1000 taxa, 50% missing | 0.67 | 0.50 | 0.887 / 0.014 / 0.014 | 0.34 |
-| 1KP | 0.66 | 0.24 | 0.398 / 0.070 / 0.071 | 1.3 |
+| 1KP | 0.65 | 0.24 | 0.398 / 0.070 / 0.071 | 1.3 |
 | Angiosperms | 0.70 | 0.15 | 0.375 / 0.160 / - | 8.0 |
-| Avian-48 (14,446 genes) | 0.59 | 0.03 | 0.156 / 0.178 / 0.178 | 8.5 |
+| Avian-48 (14,446 genes) | 0.43 | 0.03 | 0.156 / 0.178 / 0.178 | 8.5 |
 
 Readings: saturated inputs (u below ~0.05, complete trees) gain nothing from
 broader spaces; missing data is the strongest reason for S2/S3 (and S2 can be
-faster than S1 there); high u from noisy gene trees with very many genes per
-taxon (avian-48) is not undersampling.
+faster than S1 there). On avian-48 the RF to the published tree is one edge
+worse with S2/S3, but that tree was inferred by ASTRAL with its own search
+space; by the objective S2/S3 are better (quartet score 1.231993e9 vs
+1.229263e9, +0.22%). Biological RF values measure agreement with a published
+tree, not accuracy.
+
+Across 49 (machine, dataset) pairs: u < 0.05 with complete trees, 27 sets,
+broader space never changed the tree; 0.05 <= u < 0.15, 9 sets, it helped in 1
+(u = 0.089, 48 edges); u >= 0.15 or missing data, 13 sets, it improved the
+objective in all 13. S3 over S2 costs a median 1.11x time (max 1.74x) and
+changed the tree in 3 sets (better in 2, by 7 and 1 edges).
 
 The paper's scale sweep (up to 40,000 taxa, 1,000 genes, moderate ILS) found
 RF of S1, S2 and S3 within 0.0004 of each other at every size, while S2 took
