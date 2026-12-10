@@ -151,7 +151,7 @@ How the choices are made:
   gene-tree clusters seen in only one tree (Good-Turing unseen mass u),
   together with the missing-data fraction. Saturated inputs (u < 0.04 and less
   than 5% missing data) get S1: in the benchmarks, broader spaces raised the
-  quartet score of no such input by more than 1e-7, at 1.2-1.7x the time. All other inputs
+  quartet score of no such input by more than 1e-7, at 1.1-1.7x the time. All other inputs
   get the broadest mode whose memory (an n x n similarity matrix) fits, S3 and
   otherwise S2, with a note; S3 costs about 1.1x the time of S2 and raised the
   score over S2 on 38% of the benchmark inputs.

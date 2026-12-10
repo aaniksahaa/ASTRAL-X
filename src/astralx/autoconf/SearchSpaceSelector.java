@@ -15,7 +15,7 @@ import java.util.Locale;
  *       missing data): S1.  The gene trees themselves already contain the
  *       candidate clusters; in the benchmarks (up to 2,000 taxa) the broader
  *       modes raised the quartet score of no such input by more than 1e-7, at
- *       1.2-1.7x the time.  At 25,000-75,000 taxa they changed the RF rate by at
+ *       1.1-1.7x the time.  At 25,000-75,000 taxa they changed the RF rate by at
  *       most 0.0003, at 3-5x the time.</li>
  *   <li><b>Unsaturated input</b>: the broadest mode that fits in memory, S3,
  *       else S2.  S3 raised the quartet score over S2 on 67 of 175 benchmark
