@@ -12,7 +12,8 @@ polytomous trees before the parse-time refinement, version 2 after it).
 Then it reports
   * whether a broader space helped: RF(S1) - min(RF(S2), RF(S3)) on sets with a
     true reference, and the relative quartet-score gain on all sets;
-  * what the current rules (SearchSpaceSelector) choose, and the outcome
+  * what the rule of SearchSpaceSelector chooses (saturated -> S1, else the broadest
+    mode, S3), and the outcome
     (RF of the chosen space minus the best RF; time of the chosen space over S1);
   * a shallow decision tree on interpretable features (u, missing fraction,
     genes per taxon, log n, polytomous share) that predicts "a broader space
@@ -26,8 +27,9 @@ import math
 import numpy as np
 import pandas as pd
 
-U_SAT, MISS_SAT = 0.05, 0.05
-U_HIGH, MISS_HIGH, KN_LOW, POLY_HIGH = 0.30, 0.20, 0.10, 0.50
+# The rule of SearchSpaceSelector (ModelCoefficients.U_SATURATED / MISSING_SATURATED):
+# saturated -> S1, otherwise the broadest mode (S3; memory is not limiting offline).
+U_SAT, MISS_SAT = 0.04, 0.05
 
 
 def load(paths):
@@ -75,12 +77,9 @@ def per_set(d):
 
 
 def rule(row):
-    u, miss, kn, poly = row["u"], row["miss"], row["kn"], row["poly"]
-    if u < U_SAT and miss < MISS_SAT:
+    if row["u"] < U_SAT and row["miss"] < MISS_SAT:
         return "S1"
-    if u >= U_HIGH or miss >= MISS_HIGH or kn < KN_LOW or poly >= POLY_HIGH:
-        return "S3"
-    return "S2"
+    return "S3"
 
 
 def main():
