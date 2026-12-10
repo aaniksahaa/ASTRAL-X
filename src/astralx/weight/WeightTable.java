@@ -170,15 +170,29 @@ public class WeightTable {
         // path), and both kernels sum the intersection over a side's ranges
         // (DOCS/multi-range-cluster-design.md §5.2/§5.3). No CPU correction needed.
 
-        // Score-only tree-walk runs skip the gene-tree PartitionTable entirely.
+        // Exact work counts of the four methods on this problem.  Score-only
+        // tree-walk runs skip the gene-tree PartitionTable entirely (and then
+        // tree-walk is the only applicable method).
+        astralx.autoconf.WeightWorkProfile work = null;
         if (partTable != null) {
-            astralx.autoconf.WeightWorkProfile work = astralx.autoconf.WeightWorkProfile.compute(
+            work = astralx.autoconf.WeightWorkProfile.compute(
                 splitList, partTable, clusterTable, clusterTrees, partTrees, n);
             Logging.info("[autoconf] work %s", work.toLogLine());
         }
 
-        Config.WeightIntersectionMethod method = Config.getInstance().getWeightIntersectionMethod();
-        Logging.info("[autoconf] method=%s gpu=%s", method, useGPU);
+        // --intersection-method auto: lazy choice from the exact work counts.
+        Config cfgAuto = Config.getInstance();
+        if (cfgAuto.isIntersectionMethodAuto() && work != null) {
+            astralx.autoconf.MethodSelector.Decision d = selectMethod(work, useGPU, cfgAuto);
+            cfgAuto.setWeightIntersectionMethod(d.method());
+            cfgAuto.setMethodDecision(d.chosen.code() + " " + astralx.autoconf.CostModel.NAME[d.chosen.method]
+                + " (auto, " + d.confidence + ")");
+            Logging.info("Intersection method (auto): %s", d.summary());
+        }
+
+        Config.WeightIntersectionMethod method = cfgAuto.getWeightIntersectionMethod();
+        Logging.info("[autoconf] method=%s gpu=%s auto=%s", method, useGPU,
+            cfgAuto.isIntersectionMethodAuto());
         boolean bitset   = (method == Config.WeightIntersectionMethod.BITSET);
         boolean treeWalk = (method == Config.WeightIntersectionMethod.SIMPLE_TREE_WALK);
 
@@ -330,6 +344,26 @@ public class WeightTable {
             Logging.info("Weight table: %d splits scored [LONG], maxScore=%d, totalScore=%d in %d ms",
                 scores.size(), maxScore, totalScore, ms);
         }
+    }
+
+    /**
+     * Choose the intersection method for this weight problem (auto mode): the
+     * fastest predicted method whose resident data fit in the free device and
+     * host memory measured now.
+     */
+    private static astralx.autoconf.MethodSelector.Decision selectMethod(
+            astralx.autoconf.WeightWorkProfile work, boolean useGPU, Config cfg) {
+        astralx.autoconf.HardwareProfile hw = cfg.getHardwareProfile();
+        long vramFree = 0;
+        if (useGPU) {
+            long mib = GPUWeightCalculator.currentFreeMiB();
+            vramFree = mib >= 0 ? (mib << 20) : (hw != null ? hw.gpuFreeBytes : 0);
+        }
+        Runtime rt = Runtime.getRuntime();
+        long hostFree = rt.maxMemory() - (rt.totalMemory() - rt.freeMemory());
+        int threads = Math.max(1, cfg.getThreadCount());
+        String gpuName = hw != null ? hw.gpuName : null;
+        return astralx.autoconf.MethodSelector.choose(work, useGPU, vramFree, gpuName, hostFree, threads);
     }
 
     // -------------------------------------------------------------------------

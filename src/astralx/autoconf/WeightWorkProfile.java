@@ -166,9 +166,9 @@ public final class WeightWorkProfile {
             w.multiRangeSplitSides += multiSides[wi];
         }
         // Distinct clusters referenced by Y (I3/I4 materialize one bitset each).
-        // Exact up to 20M candidates; above that the cluster-table size is used
-        // as an upper bound (bitsets are infeasible at that scale anyway).
-        if (Y <= 20_000_000) {
+        // Exact up to 2M candidates (a transient set of at most ~100 MB); above
+        // that the cluster-table size is used as an upper bound.
+        if (Y <= 2_000_000) {
             Set<ClusterHash> distinct = new HashSet<>(Math.max(16, Y / 2));
             for (BipartitionSplit sp : splitList) {
                 if (clusterTable.get(sp.lo) != null) distinct.add(sp.lo);

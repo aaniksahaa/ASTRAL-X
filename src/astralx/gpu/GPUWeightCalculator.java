@@ -70,6 +70,21 @@ public class GPUWeightCalculator {
         return cachedProbe;
     }
 
+    /**
+     * Free device memory right now (MiB), or -1 if it cannot be queried.  Unlike
+     * {@link #probe()} this is not cached: other processes may have allocated or
+     * released memory since start-up.  Call only after the runtime is initialized.
+     */
+    public static synchronized long currentFreeMiB() {
+        if (!tryLoad()) return -1;
+        try {
+            Probe p = parseProbe(queryGPUStatus());
+            return p.cudaAvailable() ? p.freeMiB() : -1;
+        } catch (Throwable t) {
+            return -1;
+        }
+    }
+
     private static Probe parseProbe(String status) {
         if (status == null || status.isBlank()) {
             return new Probe(true, false, "", 0, 0, 0, 0, 0, 0, 0,

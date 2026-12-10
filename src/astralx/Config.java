@@ -305,6 +305,34 @@ public class Config {
     public WeightIntersectionMethod getWeightIntersectionMethod()        { return weightIntersectionMethod; }
     public void setWeightIntersectionMethod(WeightIntersectionMethod m)  { this.weightIntersectionMethod = m; }
 
+    // ── Automatic configuration (astralx.autoconf) ──────────────────────────
+    // Both default to automatic; an explicit --search-space / --intersection-method
+    // (or a legacy search-space flag) switches the corresponding choice to manual.
+    private boolean searchSpaceAuto = true;
+    private boolean intersectionMethodAuto = true;
+    private boolean recommend = false;          // --recommend: report, do not infer
+    private boolean recommendJson = false;      // --json with --recommend
+    private boolean recommendDeep = false;      // --deep: build S2/S3 search spaces too
+    private double maxSearchSpaceTimeFactor = 0; // --auto-time-factor (0 = no time limit)
+    private String searchSpaceDecision = null;  // what the auto choice was, for the summary
+    private String methodDecision = null;
+    public boolean isSearchSpaceAuto()                 { return searchSpaceAuto; }
+    public void setSearchSpaceAuto(boolean b)          { this.searchSpaceAuto = b; }
+    public boolean isIntersectionMethodAuto()          { return intersectionMethodAuto; }
+    public void setIntersectionMethodAuto(boolean b)   { this.intersectionMethodAuto = b; }
+    public boolean isRecommend()                       { return recommend; }
+    public void setRecommend(boolean b)                { this.recommend = b; }
+    public boolean isRecommendJson()                   { return recommendJson; }
+    public void setRecommendJson(boolean b)            { this.recommendJson = b; }
+    public boolean isRecommendDeep()                   { return recommendDeep; }
+    public void setRecommendDeep(boolean b)            { this.recommendDeep = b; }
+    public double getMaxSearchSpaceTimeFactor()        { return maxSearchSpaceTimeFactor; }
+    public void setMaxSearchSpaceTimeFactor(double f)  { this.maxSearchSpaceTimeFactor = f; }
+    public String getSearchSpaceDecision()             { return searchSpaceDecision; }
+    public void setSearchSpaceDecision(String s)       { this.searchSpaceDecision = s; }
+    public String getMethodDecision()                  { return methodDecision; }
+    public void setMethodDecision(String s)            { this.methodDecision = s; }
+
     public LargeScoreType getLargeScoreType()        { return largeScoreType; }
     public void setLargeScoreType(LargeScoreType t)  { this.largeScoreType = t; }
     public boolean isGpuBatch()               { return gpuBatch; }

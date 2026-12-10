@@ -26,7 +26,14 @@ final class CliPresets {
         cfg.setStepBProcessLargePolytomies(false);
         cfg.setResolveInputGeneTreePolytomies(false);
 
+        // "auto" starts from the S1 baseline; the actual preset is applied after
+        // the input has been parsed and profiled (astralx.autoconf.SearchSpaceSelector).
+        cfg.setSearchSpaceAuto(preset.equals("auto"));
+
         switch (preset) {
+            case "auto" -> {
+                // Decided after Phase 1; nothing else to set here.
+            }
             case "1", "s1", "incomplete-local" -> {
                 // Baseline: original trees and tree-local candidate splits.
             }
@@ -41,12 +48,14 @@ final class CliPresets {
                 cfg.setResolveInputGeneTreePolytomies(true);
             }
             default -> throw new IllegalArgumentException(
-                "unknown search space '" + value + "' (expected S1-S3 or 1-3)");
+                "unknown search space '" + value + "' (expected auto, S1-S3 or 1-3)");
         }
     }
 
     static void applyIntersectionMethod(String value, Config cfg) {
         String method = normalize(value);
+        cfg.setIntersectionMethodAuto(method.equals("auto"));
+        if (method.equals("auto")) return;   // chosen at the start of Phase 6
         switch (method) {
             case "1", "i1", "smaller-side-traversal", "smaller-side", "smallerside", "legacy" ->
                 cfg.setWeightIntersectionMethod(Config.WeightIntersectionMethod.SMALLER_SIDE_TRAVERSAL);
@@ -57,7 +66,7 @@ final class CliPresets {
             case "4", "i4", "bitset", "bitsets", "bit-set" ->
                 cfg.setWeightIntersectionMethod(Config.WeightIntersectionMethod.BITSET);
             default -> throw new IllegalArgumentException(
-                "unknown intersection method '" + value + "' (expected I1-I4 or 1-4)");
+                "unknown intersection method '" + value + "' (expected auto, I1-I4 or 1-4)");
         }
     }
 

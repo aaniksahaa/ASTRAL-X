@@ -537,6 +537,13 @@ public class Main {
         }
     }
 
+    /** Legacy switches that set parts of a search-space preset by hand. */
+    private static final java.util.Set<String> LEGACY_SEARCH_FLAGS = java.util.Set.of(
+        "--search-mode", "--autocomplete-incomplete-gene-trees", "--completion-method",
+        "--consensus-experimental", "--stepb-restriction", "--stepb-quadratic-nn-balls",
+        "--stepb-random-leftover-resolution", "--stepb-process-large-polytomies",
+        "--resolve-input-gene-tree-polytomies");
+
     private static boolean parseArgs(String[] args, Config cfg) {
         for (int i = 0; i < args.length; i++) {
             if (args[i].startsWith("--log-file=")) {
@@ -545,7 +552,16 @@ public class Main {
                 cfg.setLogFile(path);
                 continue;
             }
+            // Hand-set search-space switches make the search space manual.
+            if (LEGACY_SEARCH_FLAGS.contains(args[i])) cfg.setSearchSpaceAuto(false);
             switch (args[i]) {
+                case "--recommend"     -> cfg.setRecommend(true);
+                case "--json"          -> cfg.setRecommendJson(true);
+                case "--deep"          -> cfg.setRecommendDeep(true);
+                case "--auto-time-factor" -> {
+                    if (++i >= args.length) return false;
+                    cfg.setMaxSearchSpaceTimeFactor(Double.parseDouble(args[i]));
+                }
                 case "-i","--input"    -> { if (++i>=args.length) return false; cfg.setInputFile(args[i]); }
                 case "-o","--output"   -> { if (++i>=args.length) return false; cfg.setOutputFile(args[i]); }
                 case "--log-file"      -> { if (++i>=args.length) return false; cfg.setLogFile(args[i]); }
