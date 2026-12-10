@@ -134,7 +134,10 @@ astralx -i /path/to/gene_trees.tre --recommend --json   # for scripts and agents
 `--recommend` parses the trees and builds the S1 candidate set, then stops; the
 method ranking for a broader search space is extrapolated from S1 unless
 `--deep` builds that space for exact work counts. The expected run time adds
-the predicted weight phase to the time measured up to it. Example
+the predicted weight phase to the time measured up to it; for the modes that
+were not built it is only scaled by a rough ratio (marked `~`), which can be
+several times too low on large inputs, so use `--deep` when the time of a
+broader mode matters. Example
 (angiosperms on a laptop with an RTX 3050 and 15 GB of RAM):
 
 ```

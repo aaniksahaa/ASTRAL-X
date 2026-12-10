@@ -79,7 +79,12 @@ Method choices are safe to leave on auto: they never change the result.
   the other modes (`expected_time_scaled: true`) it is scaled by the rough
   ratio. It is rough when the GPU class has no measured constants, and it
   leaves out the exact scoring of unresolved nodes that S1 can produce on
-  incomplete gene trees.
+  incomplete gene trees. Scaled values are the weak spot: in the benchmarks
+  they were within 25% for only about half of the inputs, and on large
+  biological inputs they can be several times too low (S2's cross-tree
+  transitions took 10x longer on an RTX 3070 than on an RTX 4090 for the
+  angiosperms; S3 on few gene trees, see below). If the decision depends on
+  the time of a broader mode, run `--recommend --deep`, which builds it.
 - `intersection_method.estimates[]`: predicted weight-phase time per method,
   GPU/host memory, and a note when a method is slowed or falls back to CPU.
   `confidence`: `clear` (runner-up predicted >= 2x slower), `likely`
