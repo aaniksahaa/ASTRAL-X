@@ -150,7 +150,7 @@ How the choices are made:
   gene-tree clusters seen in only one tree (Good-Turing unseen mass), together
   with the missing-data fraction and the number of genes per taxon. Saturated
   inputs get S1 (broader spaces returned the same tree in every such benchmark,
-  at 1.3-1.7x the time); unsaturated or incomplete inputs get S2, and strongly
+  at 1.2-1.7x the time); unsaturated or incomplete inputs get S2, and strongly
   undersampled ones S3, when their memory (an n x n similarity matrix) fits;
   otherwise the broadest mode that fits, with a note.
 - **Intersection method.** Each method's time is predicted from its dominant

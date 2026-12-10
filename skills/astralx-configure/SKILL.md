@@ -48,7 +48,7 @@ Method choices are safe to leave on auto: they never change the result.
 | Search space | Candidates | Extra cost | Pays off when |
 |---|---|---|---|
 | S1 tree-local | Clusters and transitions of the gene trees themselves (plus full-taxon complements for incomplete trees) | baseline | Many genes per taxon, little missing data: the trees already contain the species tree's clusters |
-| S2 cross-tree-augmented | S1 + clusters of the completed gene trees and a UPGMA guide tree; transitions between any disjoint candidate pair whose union is a candidate | n x n similarity matrix (memory); 1.3-1.7x S1 time when saturated, 2-4x when not | Missing taxa; high discordance; candidates absent from individual trees |
+| S2 cross-tree-augmented | S1 + clusters of the completed gene trees and a UPGMA guide tree; transitions between any disjoint candidate pair whose union is a candidate | n x n similarity matrix (memory); 1.2-1.7x S1 time when saturated, 2-4x when not | Missing taxa; high discordance; candidates absent from individual trees |
 | S3 expanded | S2 + consensus-guided expansion | somewhat more memory than S2; 1.0-1.5x S2 time | Few genes relative to taxa, heavy missing data or discordance |
 
 | Method | Dominant work (per candidate) | Strong when | Weak when |

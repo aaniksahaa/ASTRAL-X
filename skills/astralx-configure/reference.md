@@ -55,7 +55,7 @@ to the published tree on biological data) by unseen-cluster mass u:
 
 | Input | u | Missing | RF S1 / S2 / S3 | Time S2 / S1 |
 |---|---|---|---|---|
-| 27 simulated sets, complete trees | < 0.06 | 0 | identical in all | 1.3-1.7 (u < 0.04), 2.1-2.4 (u ~ 0.06) |
+| 27 simulated sets, complete trees | < 0.06 | 0 | identical in all | 1.2-1.7 (u < 0.04), 2.1-2.4 (u ~ 0.06) |
 | SimPhy, 1000 taxa, 250 genes | 0.09 | 0 | 0.071 / 0.024 / 0.023 | 1.6 |
 | SimPhy very high ILS, 1000 taxa, 200 genes | 0.21-0.25 | 0 | 0.075-0.163 / 0.036-0.060 / 0.036-0.053 | 1.6 |
 | Balanced species tree, short branches | 0.28 | 0 | 0.10-0.21 / 0 / 0 | 2.5-2.8 |
