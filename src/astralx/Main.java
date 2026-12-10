@@ -78,6 +78,9 @@ public class Main {
         }
 
         Threading.start(cfg.getThreadCount());
+        astralx.autoconf.HardwareProfile hardware = astralx.autoconf.HardwareProfile.detect(cfg);
+        cfg.setHardwareProfile(hardware);
+        Logging.info("[autoconf] hardware %s", hardware.toLogLine());
         long t0 = System.nanoTime();
         String finalQuartetScore = null;
         boolean analysisCompleted = false;
@@ -110,6 +113,15 @@ public class Main {
                 inferenceInputHasPolytomy = restricted.hasPolytomy();
             }
             PhaseLogger.end("Phase 1  Parse gene trees", t1, false);
+
+            // Input characterization (cheap; drives --search-space auto and is
+            // logged for every run so that configurations can be compared).
+            if (!cfg.isScoreOnly()) {
+                astralx.autoconf.InputProfile inputProfile =
+                    astralx.autoconf.InputProfile.compute(trees, trees.size(), registry.size());
+                cfg.setInputProfile(inputProfile);
+                Logging.info("[autoconf] input %s", inputProfile.toLogLine());
+            }
 
             if (cfg.isVerifyParse()) {
                 Phase1Verifier.dump(trees, registry, cfg.getOutputFile());

@@ -294,6 +294,12 @@ public class Config {
     public void setKeepPolytomyDuringInference(boolean keep) {
         this.keepPolytomyDuringInference = keep;
     }
+    private astralx.autoconf.HardwareProfile hardwareProfile;
+    public astralx.autoconf.HardwareProfile getHardwareProfile()       { return hardwareProfile; }
+    public void setHardwareProfile(astralx.autoconf.HardwareProfile h) { this.hardwareProfile = h; }
+    private astralx.autoconf.InputProfile inputProfile;
+    public astralx.autoconf.InputProfile getInputProfile()            { return inputProfile; }
+    public void setInputProfile(astralx.autoconf.InputProfile p)      { this.inputProfile = p; }
     public SearchMode getSearchMode()          { return searchMode; }
     public void setSearchMode(SearchMode s)   { this.searchMode = s; }
     public WeightIntersectionMethod getWeightIntersectionMethod()        { return weightIntersectionMethod; }

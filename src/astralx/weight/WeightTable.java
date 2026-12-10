@@ -170,7 +170,12 @@ public class WeightTable {
         // path), and both kernels sum the intersection over a side's ranges
         // (DOCS/multi-range-cluster-design.md §5.2/§5.3). No CPU correction needed.
 
+        astralx.autoconf.WeightWorkProfile work = astralx.autoconf.WeightWorkProfile.compute(
+            splitList, partTable, clusterTable, clusterTrees, partTrees, n);
+        Logging.info("[autoconf] work %s", work.toLogLine());
+
         Config.WeightIntersectionMethod method = Config.getInstance().getWeightIntersectionMethod();
+        Logging.info("[autoconf] method=%s gpu=%s", method, useGPU);
         boolean bitset   = (method == Config.WeightIntersectionMethod.BITSET);
         boolean treeWalk = (method == Config.WeightIntersectionMethod.SIMPLE_TREE_WALK);
 
