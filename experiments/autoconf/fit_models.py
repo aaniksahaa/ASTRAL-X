@@ -68,14 +68,29 @@ def ps_blocks(max_leaf, cc, acc_bytes=8):
 
 # Prefix sums: slowdown per block step as a function of the largest gene tree,
 # tabulated at these sizes (leaves) and interpolated in log L, as in CostModel.java.
-PS_L = np.array([1024, 2048, 3072, 5120, 7680, 10240, 15360, 20480], float)
+# The curve covers the shared-memory mode only (up to ~12.2k leaves on 100 KB/SM
+# devices). Above the per-block opt-in limit the prefix rows live in global
+# memory, which is a separate regime with its own factor (ps_glob), not a point
+# on the curve.
+PS_L = np.array([1024, 2048, 3072, 5120, 7680, 10240, 12288], float)
 
 
-def ps_slowdown(max_leaf, cc, ps_g):
+def ps_global(max_leaf, cc):
+    """True where the kernel takes the global-memory path (same test as the CUDA host code)."""
+    L = np.asarray(max_leaf, float)
+    c = np.broadcast_to(np.asarray(cc, float), L.shape)
+    return np.array([ps_blocks(int(l), cv) == 0 for l, cv in zip(L.ravel(), c.ravel())]).reshape(L.shape)
+
+
+def ps_slowdown(max_leaf, cc, ps_g, ps_glob=1.0, forced_global=None):
+    cc = np.broadcast_to(np.asarray(cc, float), np.shape(max_leaf))
     l = np.asarray(max_leaf, float) * (100 * 1024 / np.array([smem_per_sm(c) for c in np.atleast_1d(cc)]))
     lg = np.log(np.asarray(ps_g, float))
-    out = np.interp(np.log(np.clip(l, PS_L[0], PS_L[-1])), np.log(PS_L), lg)
-    return np.exp(out)
+    out = np.exp(np.interp(np.log(np.clip(l, PS_L[0], PS_L[-1])), np.log(PS_L), lg))
+    glob = ps_global(max_leaf, cc)
+    if forced_global is not None:
+        glob = glob | np.asarray(forced_global, bool)
+    return np.where(glob, ps_glob, out)
 
 
 # ── data ──────────────────────────────────────────────────────────────────────
@@ -92,6 +107,11 @@ def load(paths):
             d[c] = pd.to_numeric(d[c], errors="coerce")
     for c in ("wall_s", "exit", "timeout", "threads"):
         d[c] = pd.to_numeric(d[c], errors="coerce")
+    # an automatic choice is a run of the method it chose
+    if "auto_I" in d:
+        auto = d["I"].eq("auto") & d["auto_I"].isin(METHODS)
+        d.loc[auto, "I"] = d.loc[auto, "auto_I"]
+    d = d[d["I"].isin(METHODS)].copy()
     d["family"] = d["id"].str.replace(r"__r\d+$", "", regex=True)
     gpu = d.get("wt_path", pd.Series("", index=d.index)).fillna("").str.startswith("GPU")
     gpu |= d.get("sel_gpu", pd.Series("", index=d.index)).astype(str).eq("true")
@@ -100,16 +120,21 @@ def load(paths):
     d["device"] = np.where(gpu, name, "CPU" + d["threads"].fillna(0).astype(int).astype(str))
     d["gpu"] = gpu
     d["cc"] = pd.to_numeric(d.get("hw_cc"), errors="coerce").fillna(8.9)
+    # prefix-sum runs forced to the global path (ASTRALX_WEIGHT_FORCE_GLOBAL) although
+    # the rows would fit shared memory: used for the fit, never as a choice.
+    mode = d.get("ps_mode", pd.Series("", index=d.index)).fillna("").astype(str)
+    d["forced_global"] = (mode == "GLOBAL") & ~ps_global(d["work_maxLeaf"].fillna(0), d["cc"])
     return d
 
 
-def units(d, ps_g=None):
+def units(d, ps_g=None, ps_glob=1.0):
     """Kernel operation counts per row for each method (columns I1..I4)."""
     ps_g = np.ones(len(PS_L)) if ps_g is None else ps_g
     y = d["work_Y"].astype(float)
     steps = (d["work_workTreeBlockSteps"] + d["work_uniqueBlockSteps"]).astype(float)
     L = d["work_maxLeaf"].fillna(0).to_numpy(float)
-    pen = ps_slowdown(L, d["cc"].to_numpy(float), ps_g)
+    forced = d["forced_global"].to_numpy(bool) if "forced_global" in d else None
+    pen = ps_slowdown(L, d["cc"].to_numpy(float), ps_g, ps_glob, forced)
     thr = d["threads"].clip(lower=1).astype(float)
     u = pd.DataFrame(index=d.index)
     u["I1"] = np.where(d["gpu"], d["work_ssWarpMax"], d["work_ssWork"] / thr)
@@ -134,15 +159,20 @@ def fit_device(d, fit_occupancy, smooth=0.5):
     t = d["wt_ms"].to_numpy(float).clip(min=1.0)
     fit_curve = bool(fit_occupancy and d["gpu"].all()
                      and ((d["I"] == "I2") & (d["work_maxLeaf"] > 1500)).any())
+    is_glob = ps_global(d["work_maxLeaf"].fillna(0), d["cc"]) | d["forced_global"].to_numpy(bool)
+    fit_glob = bool(fit_occupancy and d["gpu"].all() and ((d["I"] == "I2").to_numpy() & is_glob).any())
     nk = len(PS_L) - 1
 
     def curve(p):
         return np.concatenate([[1.0], np.exp(p[6:6 + nk])]) if fit_curve else np.ones(len(PS_L))
 
+    def glob(p):
+        return math.exp(p[-1]) if fit_glob else 1.0
+
     def predict(p):
         a, b = math.exp(p[0]), math.exp(p[1])
         r = np.exp(p[2:6])
-        u = units(d, curve(p))[METHODS].to_numpy(float)
+        u = units(d, curve(p), glob(p))[METHODS].to_numpy(float)
         return a + b * y + r[meth] * u[np.arange(len(meth)), meth]
 
     def resid(p):
@@ -162,12 +192,18 @@ def fit_device(d, fit_occupancy, smooth=0.5):
         p0 += [0.0] * nk
         lo += [-1.0] * nk
         hi += [math.log(50)] * nk
+    if fit_glob:
+        p0 += [math.log(10.0)]
+        lo += [0.0]
+        hi += [math.log(500)]
     res = least_squares(resid, p0, bounds=(lo, hi), loss="soft_l1", f_scale=0.3)
     p = res.x
     nrun = len(d)
     fit = {"a": math.exp(p[0]), "b": math.exp(p[1]),
            "r": dict(zip(METHODS, np.exp(p[2:6]))),
            "ps_g": curve(p), "ps_fitted": fit_curve,
+           "ps_glob": glob(p), "ps_glob_fitted": fit_glob,
+           "n_glob": int(((d["I"] == "I2").to_numpy() & is_glob).sum()),
            "n": nrun,
            "rmse_log": float(np.sqrt(np.mean(resid(p)[:nrun] ** 2))),
            "methods_seen": sorted(set(d["I"]))}
@@ -175,7 +211,9 @@ def fit_device(d, fit_occupancy, smooth=0.5):
 
 
 def _predict_all(fit, dd):
-    u = units(dd, fit["ps_g"])
+    dd = dd.copy()
+    dd["forced_global"] = False          # a choice is always costed in the mode the kernel would take
+    u = units(dd, fit["ps_g"], fit["ps_glob"])
     out = pd.DataFrame(index=dd.index)
     base = fit["a"] + fit["b"] * dd["work_Y"].astype(float)
     for m in METHODS:
@@ -194,6 +232,7 @@ def choose(pred_row, tie_pref):
 def groups(d):
     """(device, id, S) groups with every method finished or censored."""
     out = []
+    d = d[~d["forced_global"]]
     for key, g in d.groupby(["device", "id", "S"]):
         if set(g["I"]) < set(METHODS):
             continue
@@ -262,14 +301,14 @@ def java_block(fits, source, cpu_fit=None):
         out.append(f'        // {dev}: {f["n"]} runs, log-RMSE {f["rmse_log"]:.3f}')
         g = "new double[] { " + ", ".join(f"{x:.3g}" for x in f["ps_g"]) + " }"
         out.append(f'        new Device("{match}", {f["a"]:.4g}, {f["b"]:.4e}, {arr([f["r"][m] for m in METHODS])},')
-        out.append(f'            PS_L, {g}),')
+        out.append(f'            PS_L, {g}, {f["ps_glob"]:.3g}),')
     out.append("    };")
     out.append("    /** CPU path (all methods; I1 and I2 share the smaller-side code): units per thread. */")
     if cpu_fit:
         f = cpu_fit
         out.append(f'    // {f["n"]} runs, log-RMSE {f["rmse_log"]:.3f}')
         out.append(f'    static final Device CPU = new Device("CPU", {f["a"]:.4g}, {f["b"]:.4e},\n'
-                   f'        {arr([f["r"][m] for m in METHODS])}, PS_L, CPU_PROVISIONAL.psG);')
+                   f'        {arr([f["r"][m] for m in METHODS])}, PS_L, CPU_PROVISIONAL.psG, 1.0);')
     else:
         out.append("    static final Device CPU = CPU_PROVISIONAL;")
     out.append("    // END GENERATED")
@@ -304,6 +343,8 @@ def main():
         # as CostModel.java does for devices that were not benchmarked.
         if f is not None and ref is not None and not f["ps_fitted"] and ref["ps_fitted"]:
             f["ps_g"] = ref["ps_g"].copy()
+        if f is not None and ref is not None and not f["ps_glob_fitted"] and ref["ps_glob_fitted"]:
+            f["ps_glob"] = ref["ps_glob"]
         return f
 
     fits = {}
@@ -314,7 +355,9 @@ def main():
         fits[dev] = f
         print(f"\n{dev}: n={f['n']} log-RMSE={f['rmse_log']:.3f} a={f['a']:.0f} ms b={f['b']:.3e} ms/split")
         print("   prefix-sum slowdown g(L) " + ("fitted" if f["ps_fitted"] else "not fitted") + ": "
-              + ", ".join(f"{int(L)}:{g:.2f}" for L, g in zip(PS_L, f["ps_g"])))
+              + ", ".join(f"{int(L)}:{g:.2f}" for L, g in zip(PS_L, f["ps_g"]))
+              + f"; global mode x{f['ps_glob']:.1f} ("
+              + (f"fitted on {f['n_glob']} runs)" if f["ps_glob_fitted"] else "not fitted)"))
         for m in METHODS:
             print(f"   {m} rate {f['r'][m]:.3e} ms/unit")
 

@@ -23,6 +23,12 @@ public final class CostModelTest {
         check(CostModel.fittedDevice("NVIDIA GeForce RTX 3050 6GB Laptop GPU") == null, "3050 not fitted");
         check(CostModel.gpuSpeed("NVIDIA GH200 480GB") == 0.9, "GH200 before H200");
         check(CostModel.gpuSpeed("NVIDIA A100-SXM4-80GB") == 0.55, "A100 before A10");
+
+        ModelCoefficients.Device ref = CostModel.fittedDevice("NVIDIA GeForce RTX 4090");
+        check(CostModel.prefixPenalty(15000, 89, ref) == ref.psGlobal, "15000 leaves on 8.9: global factor");
+        check(CostModel.prefixPenalty(10000, 89, ref) < ref.psGlobal, "10000 leaves on 8.9: shared curve");
+        check(CostModel.prefixPenalty(15000, 90, ref) < ref.psGlobal, "15000 leaves on 9.0: still shared");
+        check(CostModel.prefixPenalty(500, 89, ref) == 1.0, "small trees: no slowdown");
         System.out.println("Cost model device arithmetic: PASS");
     }
 

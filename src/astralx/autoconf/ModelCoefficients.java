@@ -13,10 +13,12 @@ package astralx.autoconf;
  * <pre>
  *   a + b * |Y| + r[m] * units(m)        (GPU; units / threads on the CPU)
  * </pre>
- * Prefix-sum units on the GPU are multiplied by a slowdown g(L) that depends on
- * the largest gene tree (L leaves), interpolated in log L between the knots
- * psL/psG measured per device class.
- * with the work units of {@link CostModel#kernelUnits}.  Indices: 0 = I1
+ * with the work units of {@link CostModel#kernelUnits}.  Prefix-sum units on the
+ * GPU are multiplied by a slowdown that depends on the largest gene tree (L
+ * leaves): while the two prefix rows of a block fit shared memory, g(L) is
+ * interpolated in log L between the knots psL/psG measured per device class;
+ * above the per-block shared-memory limit the rows live in global memory and the
+ * slowdown is the separately measured factor psGlobal.  Indices: 0 = I1
  * smaller-side, 1 = I2 prefix sums, 2 = I3 postorder propagation, 3 = I4 bitwise.
  */
 final class ModelCoefficients {
@@ -29,26 +31,35 @@ final class ModelCoefficients {
         final double[] r;            // ms per work unit, per method
         final double[] psL;          // prefix sums: largest gene-tree size at the knots (leaves)
         final double[] psG;          // prefix sums: measured slowdown per block step at the knots
-        Device(String match, double a, double b, double[] r, double[] psL, double[] psG) {
+        final double psGlobal;       // prefix sums: slowdown per block step with rows in global memory
+        Device(String match, double a, double b, double[] r, double[] psL, double[] psG,
+               double psGlobal) {
             this.match = match; this.a = a; this.b = b; this.r = r; this.psL = psL; this.psG = psG;
+            this.psGlobal = psGlobal;
         }
     }
 
-    /** Gene-tree sizes at which the prefix-sum slowdown is tabulated (leaves). */
-    static final double[] PS_L = { 1024, 2048, 3072, 5120, 7680, 10240, 15360, 20480 };
+    /**
+     * Gene-tree sizes at which the shared-memory prefix-sum slowdown is tabulated
+     * (leaves, on a device with 100 KB of shared memory per multiprocessor; the
+     * shared-memory path ends at about 12.2k leaves there).
+     */
+    static final double[] PS_L = { 1024, 2048, 3072, 5120, 7680, 10240, 12288 };
 
     /** Used until CPU runs have been fitted. */
     static final Device CPU_PROVISIONAL = new Device("CPU", 300.0, 1.0e-3,
-        new double[] { 2.0e-6, 2.0e-6, 4.0e-7, 1.5e-7 }, PS_L, new double[] { 1, 1, 1, 1, 1, 1, 1, 1 });
+        new double[] { 2.0e-6, 2.0e-6, 4.0e-7, 1.5e-7 }, PS_L, new double[] { 1, 1, 1, 1, 1, 1, 1 }, 1.0);
 
     // BEGIN GENERATED (fit_models.py)
-    static final String SOURCE = "fit of 2026-12-11: 530 runs on RTX 4090 (rp, bk3) and RTX 3070 (bk1); CPU provisional";
+    static final String SOURCE = "fit_models.py, 2026-12-11: RTX 4090 506 runs, RTX 3070 610 runs";
     /** GPU classes with measured constants; the first is the reference for unknown devices. */
     static final Device[] GPU_DEVICES = {
-        new Device("4090", 128.0, 1.129e-3, new double[] { 3.152e-9, 1.262e-6, 6.392e-9, 3.472e-9 },
-            PS_L, new double[] { 1, 1.45, 3.55, 4.9, 3.15, 3.46, 3.46, 3.46 }),
-        new Device("3070", 114.0, 1.0e-3, new double[] { 1.677e-8, 7.184e-6, 1.942e-8, 1.331e-8 },
-            PS_L, new double[] { 1, 1.45, 3.55, 4.9, 3.15, 3.46, 3.46, 3.46 }),
+        // RTX 4090: 506 runs, log-RMSE 0.156
+        new Device("4090", 127.2, 1.1853e-03, new double[] { 3.0603e-09, 1.2489e-06, 6.3681e-09, 3.4499e-09 },
+            PS_L, new double[] { 1, 1.38, 3.46, 4.42, 3.5, 4.4, 4.4 }, 23.8),
+        // RTX 3070: 610 runs, log-RMSE 0.109
+        new Device("3070", 118.9, 1.1256e-03, new double[] { 1.5198e-08, 6.5211e-06, 1.6410e-08, 1.1902e-08 },
+            PS_L, new double[] { 1, 1.38, 3.46, 4.42, 3.5, 4.4, 4.4 }, 23.8),
     };
     /** CPU path (all methods; I1 and I2 share the smaller-side code): units per thread. */
     static final Device CPU = CPU_PROVISIONAL;

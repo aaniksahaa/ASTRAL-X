@@ -98,12 +98,15 @@ public final class CostModel {
     /**
      * Slowdown per block step of the prefix-sum kernel for gene trees of up to
      * maxLeaf leaves, measured on the benchmark (1 for trees of up to ~1,000
-     * leaves).  It reflects fewer resident blocks per multiprocessor, longer
-     * per-thread chunks and, above the per-block shared-memory limit, prefix rows
-     * in global memory.  Devices with more shared memory per multiprocessor than
-     * the measured ones (100 KB) reach each regime at proportionally larger trees.
+     * leaves).  While the prefix rows fit shared memory it reflects fewer resident
+     * blocks per multiprocessor and longer per-thread chunks, and devices with more
+     * shared memory per multiprocessor than the measured ones (100 KB) reach each
+     * level at proportionally larger trees.  Above the per-block shared-memory
+     * limit the kernel keeps the rows in global memory, a separate regime with its
+     * own measured factor (about 20x on the RTX 4090).
      */
     static double prefixPenalty(int maxLeaf, int cc, ModelCoefficients.Device dev) {
+        if (prefixBlocksPerSm(maxLeaf, cc) == 0) return dev.psGlobal;
         double l = maxLeaf * (100.0 / smemPerSmKB(cc));
         double[] x = dev.psL, g = dev.psG;
         if (l <= x[0]) return g[0];
