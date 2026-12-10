@@ -33,12 +33,20 @@ public final class MethodSelector {
         public final double margin;                  // runner-up time / chosen time
         public final String confidence;              // clear | likely | close call
         public final boolean gpu;
-        public final double gpuSpeed;
+        public final double gpuSpeed;                // relative to an RTX 4090 (table value)
+        public final boolean fitted;                 // constants measured on this device class
 
         Decision(CostModel.Estimate chosen, CostModel.Estimate[] ranked, double margin,
-                 String confidence, boolean gpu, double gpuSpeed) {
+                 String confidence, boolean gpu, double gpuSpeed, boolean fitted) {
             this.chosen = chosen; this.ranked = ranked; this.margin = margin;
-            this.confidence = confidence; this.gpu = gpu; this.gpuSpeed = gpuSpeed;
+            this.confidence = confidence; this.gpu = gpu; this.gpuSpeed = gpuSpeed; this.fitted = fitted;
+        }
+
+        /** Where the constants come from, in words. */
+        public String deviceText() {
+            if (!gpu) return "CPU";
+            return fitted ? "GPU, constants measured on this device class"
+                          : String.format(Locale.ROOT, "GPU, RTX 4090 constants scaled by x%.2f", gpuSpeed);
         }
 
         public Config.WeightIntersectionMethod method() { return toConfig(chosen.method); }
@@ -48,7 +56,7 @@ public final class MethodSelector {
             StringBuilder sb = new StringBuilder();
             sb.append(String.format(Locale.ROOT, "%s %s (%s; %s",
                 chosen.code(), CostModel.NAME[chosen.method], confidence,
-                gpu ? String.format(Locale.ROOT, "GPU x%.2f", gpuSpeed) : "CPU"));
+                gpu ? (fitted ? "GPU fitted" : String.format(Locale.ROOT, "GPU x%.2f", gpuSpeed)) : "CPU"));
             sb.append(")  predicted:");
             for (CostModel.Estimate e : ranked) {
                 sb.append(' ').append(e.code()).append('=').append(fmtMs(e.ms));
@@ -88,10 +96,14 @@ public final class MethodSelector {
         }
     }
 
+    /**
+     * @param cc compute capability as 10*major + minor (e.g. 89); 0 if unknown
+     */
     public static Decision choose(WeightWorkProfile w, boolean gpu, long vramFree,
-                                  String gpuName, long hostFree, int threads) {
+                                  String gpuName, int cc, long hostFree, int threads) {
         double speed = CostModel.gpuSpeed(gpuName);
-        CostModel.Estimate[] est = CostModel.estimate(w, gpu, vramFree, speed, hostFree, threads);
+        boolean fitted = gpu && CostModel.fittedDevice(gpuName) != null;
+        CostModel.Estimate[] est = CostModel.estimate(w, gpu, vramFree, gpuName, cc, hostFree, threads);
         CostModel.Estimate[] ranked = est.clone();
         Arrays.sort(ranked, Comparator.<CostModel.Estimate>comparingInt(e -> e.feasible ? 0 : 1)
                                       .thenComparingDouble(e -> e.ms));
@@ -109,7 +121,7 @@ public final class MethodSelector {
         List<CostModel.Estimate> order = new ArrayList<>(Arrays.asList(ranked));
         order.remove(best);
         order.add(0, best);
-        return new Decision(best, order.toArray(new CostModel.Estimate[0]), margin, conf, gpu, speed);
+        return new Decision(best, order.toArray(new CostModel.Estimate[0]), margin, conf, gpu, speed, fitted);
     }
 
     static Config.WeightIntersectionMethod toConfig(int m) {

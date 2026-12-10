@@ -7,13 +7,15 @@ import java.util.Locale;
  * one weight-precomputation problem, from the exact work counts of
  * {@link WeightWorkProfile} and the constants of {@link ModelCoefficients}.
  *
- * <p>Each method's time is a fixed cost, plus a set-up term (building and
- * uploading its resident data), plus a kernel term (its dominant operation
- * count from the complexity analysis):
+ * <p>Each method's time is a method-independent part (packing the candidates,
+ * copying scores back: a + b|Y|) plus a kernel term, its dominant operation
+ * count from the complexity analysis times a rate fitted per device:
  * <ul>
  *   <li>I1 smaller-side traversal: taxon visits of the smaller-side walks; on
  *       the GPU the per-warp maximum, since a warp waits for its slowest lane;</li>
- *   <li>I2 prefix sums: |Y| x (leaves scanned + unique tripartitions evaluated);</li>
+ *   <li>I2 prefix sums: |Y| x (sequential block steps over all gene trees: leaves
+ *       scanned and unique tripartitions evaluated, 256 at a time), slowed when
+ *       large gene trees leave room for fewer thread blocks per multiprocessor;</li>
  *   <li>I3 postorder propagation: |Y| x (postorder tokens of all gene trees);</li>
  *   <li>I4 bitwise: |Y| x (bitset words per unique tripartition, W = ceil(n/64)).</li>
  * </ul>
@@ -57,36 +59,89 @@ public final class CostModel {
         return (m == 2 || m == 3) ? w.memBitsetHostClusterBits : 0L;
     }
 
-    static double setupUnits(WeightWorkProfile w, int m) {
-        double u = w.uniqueBinary + w.uniquePoly;
-        return switch (m) {
-            case 0 -> (double) w.numGpuTrees * w.n + u;
-            case 1 -> (double) w.numGpuTrees * w.n + w.workTreeLeaves + u;
-            case 2 -> (double) (w.distinctSplitClusters + w.k) * w.W + w.treeTokens;
-            default -> (double) (w.distinctSplitClusters + w.k + 2L * w.uniqueBinary) * w.W;
+    // ── prefix-sum occupancy ────────────────────────────────────────────────
+    // A prefix-sum thread block (256 threads) keeps two prefix rows of the
+    // largest gene tree in shared memory, so the number of blocks resident on
+    // one multiprocessor falls as gene trees grow; above the per-block limit
+    // the rows spill to global memory.  Device limits by compute capability
+    // (CUDA C Programming Guide, technical specifications).
+
+    static final int WB_BLOCK = 256;
+
+    static int smemPerSmKB(int cc) {
+        return switch (cc) {
+            case 70, 72 -> 96; case 75 -> 64; case 80, 87 -> 164; case 90, 100 -> 228;
+            default -> 100;   // 8.6, 8.9, 12.0 and unknown
         };
     }
 
-    static double kernelUnits(WeightWorkProfile w, int m, boolean gpu) {
+    static int smemOptinKB(int cc) {
+        return switch (cc) {
+            case 70, 72 -> 96; case 75 -> 64; case 80, 87 -> 163; case 90, 100 -> 227;
+            default -> 99;
+        };
+    }
+
+    static int maxThreadsPerSm(int cc) {
+        return switch (cc) { case 75 -> 1024; case 86, 89, 120 -> 1536; default -> 2048; };
+    }
+
+    /** Resident prefix-sum blocks per multiprocessor; 0 = global-memory (large-tree) mode. */
+    static int prefixBlocksPerSm(int maxLeaf, int cc) {
+        long dyn = (2L * (maxLeaf + 1) + 2L * WB_BLOCK) * 4L;
+        long stat = WB_BLOCK * 8L;
+        if (dyn + stat > smemOptinKB(cc) * 1024L) return 0;
+        long per = dyn + stat + 1024;
+        return (int) Math.max(1, Math.min(maxThreadsPerSm(cc) / WB_BLOCK, smemPerSmKB(cc) * 1024L / per));
+    }
+
+    /** Slowdown of the prefix-sum kernel from reduced occupancy (1 at full occupancy). */
+    static double prefixPenalty(int maxLeaf, int cc, ModelCoefficients.Device dev) {
+        int b = prefixBlocksPerSm(maxLeaf, cc);
+        if (b == 0) return dev.globalPenalty;
+        int full = maxThreadsPerSm(cc) / WB_BLOCK;
+        return Math.pow((double) full / b, dev.gamma);
+    }
+
+    /**
+     * Dominant operation count of method m (see the class comment).  Prefix
+     * sums on the GPU: a block builds two prefix rows per gene tree and then
+     * evaluates that tree's unique tripartitions, ceil(L_g/256) + ceil(U_g/256)
+     * sequential steps per tree and candidate, scaled by the occupancy penalty.
+     */
+    static double kernelUnits(WeightWorkProfile w, int m, boolean gpu, int cc, ModelCoefficients.Device dev) {
         double y = w.splits;
         return switch (m) {
-            case 0, 1 -> gpu ? (m == 0 ? w.ssWarpMaxSum : y * w.psWorkPerSplit)
-                             : w.ssWorkSum;          // CPU: I1 and I2 share smaller-side
+            case 0 -> gpu ? w.ssWarpMaxSum : w.ssWorkSum;
+            case 1 -> gpu ? y * (w.workTreeBlockSteps + w.uniqueBlockSteps) * prefixPenalty(w.maxLeafCount, cc, dev)
+                          : w.ssWorkSum;          // CPU: I1 and I2 share smaller-side
             case 2 -> y * w.twWorkPerSplit;
             default -> y * w.bsWorkPerSplit;
         };
     }
 
-    static double gpuMs(WeightWorkProfile w, int m, double speed) {
-        return ModelCoefficients.GPU_C0[m]
-             + ModelCoefficients.GPU_CSETUP[m] * setupUnits(w, m)
-             + ModelCoefficients.GPU_CKERNEL[m] * kernelUnits(w, m, true) / Math.max(1e-3, speed);
+    /** Fitted constants for a device name, or null when it was not benchmarked. */
+    static ModelCoefficients.Device fittedDevice(String gpuName) {
+        if (gpuName == null) return null;
+        String s = gpuName.toUpperCase(Locale.ROOT);
+        for (ModelCoefficients.Device d : ModelCoefficients.GPU_DEVICES)
+            if (s.contains(d.match.toUpperCase(Locale.ROOT))) return d;
+        return null;
+    }
+
+    static double gpuMs(WeightWorkProfile w, int m, String gpuName, int cc) {
+        ModelCoefficients.Device d = fittedDevice(gpuName);
+        double speed = 1.0;
+        if (d == null) {   // unknown device: the reference device, scaled by relative throughput
+            d = ModelCoefficients.GPU_DEVICES[0];
+            speed = gpuSpeed(gpuName) / gpuSpeed(d.match);
+        }
+        return d.a + d.b * w.splits + d.r[m] * kernelUnits(w, m, true, cc, d) / Math.max(1e-3, speed);
     }
 
     static double cpuMs(WeightWorkProfile w, int m, int threads) {
-        return ModelCoefficients.CPU_C0[m]
-             + ModelCoefficients.CPU_CSETUP[m] * setupUnits(w, m)
-             + ModelCoefficients.CPU_CKERNEL[m] * kernelUnits(w, m, false) / Math.max(1, threads);
+        ModelCoefficients.Device d = ModelCoefficients.CPU;
+        return d.a + d.b * w.splits + d.r[m] * kernelUnits(w, m, false, 0, d) / Math.max(1, threads);
     }
 
     /**
@@ -94,12 +149,13 @@ public final class CostModel {
      *
      * @param gpu          the weight phase will run on a CUDA device
      * @param vramFree     free device memory now (bytes), used only when gpu
-     * @param gpuSpeed     device throughput relative to an RTX 4090
+     * @param gpuName      CUDA device name (selects fitted constants)
+     * @param cc           compute capability as 10*major + minor (e.g. 89), 0 if unknown
      * @param hostFree     host memory the JVM can still allocate (bytes)
      * @param threads      CPU worker threads
      */
     public static Estimate[] estimate(WeightWorkProfile w, boolean gpu, long vramFree,
-                                      double gpuSpeed, long hostFree, int threads) {
+                                      String gpuName, int cc, long hostFree, int threads) {
         Estimate[] out = new Estimate[4];
         for (int m = 0; m < 4; m++) {
             long dev = gpu ? deviceBytes(w, m) : 0L;
@@ -115,7 +171,15 @@ public final class CostModel {
                 note = String.format(Locale.ROOT, "resident data %.1f GB exceeds free VRAM %.1f GB: CPU fallback",
                     dev / 1e9, vramFree / 1e9);
             } else {
-                ms = gpu ? gpuMs(w, m, gpuSpeed) : cpuMs(w, m, threads);
+                ms = gpu ? gpuMs(w, m, gpuName, cc) : cpuMs(w, m, threads);
+                if (gpu && m == 1) {
+                    int b = prefixBlocksPerSm(w.maxLeafCount, cc);
+                    int full = maxThreadsPerSm(cc) / WB_BLOCK;
+                    if (b == 0) note = String.format(Locale.ROOT,
+                        "gene trees up to %d leaves: prefix rows in global memory", w.maxLeafCount);
+                    else if (b < full) note = String.format(Locale.ROOT,
+                        "gene trees up to %d leaves: %d of %d blocks per SM", w.maxLeafCount, b, full);
+                }
             }
             if (!hostOk) {
                 note = String.format(Locale.ROOT, "needs %.1f GB of cluster bitsets, only %.1f GB free",
@@ -134,12 +198,17 @@ public final class CostModel {
     public static double gpuSpeed(String name) {
         if (name == null) return 0.5;
         String s = name.toUpperCase(Locale.ROOT);
+        // Order matters where one name contains another (GH200 before H200, A100 before A10,
+        // A4000 before A40).
+        // Roughly SMs x boost clock relative to the RTX 4090 (128 SMs, 2.52 GHz); the
+        // 3070's value is the one measured on this workload.
         String[][] table = {
-            {"H200", "1.4"}, {"H100", "1.3"}, {"B200", "1.6"}, {"5090", "1.3"}, {"4090", "1.0"},
-            {"L40", "0.9"}, {"A100", "0.8"}, {"5080", "0.85"}, {"4080", "0.75"}, {"A6000", "0.6"},
-            {"3090", "0.55"}, {"4070", "0.55"}, {"A10", "0.45"}, {"3080", "0.5"}, {"V100", "0.45"},
-            {"3070", "0.4"}, {"4060", "0.35"}, {"2080", "0.3"}, {"3060", "0.3"}, {"A4000", "0.35"},
-            {"T4", "0.15"}, {"3050", "0.18"}, {"1080", "0.2"}, {"1660", "0.15"},
+            {"B200", "1.2"}, {"GH200", "0.9"}, {"H200", "0.95"}, {"H100", "0.85"}, {"5090", "1.25"},
+            {"L40", "1.05"}, {"4090", "1.0"}, {"5080", "0.7"}, {"4080", "0.6"}, {"A100", "0.55"},
+            {"A6000", "0.47"}, {"A4000", "0.23"}, {"A40", "0.45"}, {"3090", "0.43"}, {"4070", "0.36"},
+            {"A10", "0.38"}, {"3080", "0.36"}, {"V100", "0.38"}, {"2080", "0.28"}, {"3070", "0.22"},
+            {"4060", "0.18"}, {"3060", "0.15"}, {"T4", "0.15"}, {"1080", "0.14"}, {"3050", "0.08"},
+            {"1660", "0.08"},
         };
         for (String[] e : table) if (s.contains(e[0])) return Double.parseDouble(e[1]);
         return 0.5;

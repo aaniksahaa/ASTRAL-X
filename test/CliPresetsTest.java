@@ -61,6 +61,18 @@ public final class CliPresetsTest {
         CliPresets.applyIntersectionMethod("bitset", cfg);
         check(cfg.getWeightIntersectionMethod() == methods[3], "legacy bitset name");
 
+        // Automatic choices: "auto" turns them on, an explicit preset turns them off.
+        CliPresets.applySearchSpace("auto", cfg);
+        check(cfg.isSearchSpaceAuto(), "search-space auto flag");
+        CliPresets.applySearchSpace("S2", cfg);
+        check(!cfg.isSearchSpaceAuto(), "explicit S2 clears search-space auto");
+        assertSearch("S2 after auto", cfg, expected[1]);
+        CliPresets.applyIntersectionMethod("auto", cfg);
+        check(cfg.isIntersectionMethodAuto(), "intersection-method auto flag");
+        CliPresets.applyIntersectionMethod("I3", cfg);
+        check(!cfg.isIntersectionMethodAuto(), "explicit I3 clears intersection-method auto");
+        check(cfg.getWeightIntersectionMethod() == methods[2], "I3 after auto");
+
         expectInvalid(() -> CliPresets.applySearchSpace("S4", cfg));
         expectInvalid(() -> CliPresets.applySearchSpace("S8", cfg));
         expectInvalid(() -> CliPresets.applyIntersectionMethod("I5", cfg));

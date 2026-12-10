@@ -51,8 +51,10 @@ public final class Recommender {
             + "unseen-cluster mass %.3f (share of gene-tree clusters seen in only one tree)%n",
             p.meanImbalance, p.unseenMass());
         o.printf(Locale.ROOT, "Machine  %s; %d CPU threads; usable host memory %s%n",
-            gpu ? String.format(Locale.ROOT, "GPU %s (%s VRAM free; speed x%.2f of an RTX 4090)",
-                     hw.gpuName, MethodSelector.fmtBytes(hw.gpuFreeBytes), m.gpuSpeed)
+            gpu ? String.format(Locale.ROOT, "GPU %s, compute capability %d.%d (%s VRAM free; %s)",
+                     hw.gpuName, hw.ccMajor, hw.ccMinor, MethodSelector.fmtBytes(hw.gpuFreeBytes),
+                     m.fitted ? "cost constants measured on this GPU class"
+                              : String.format(Locale.ROOT, "RTX 4090 constants scaled by x%.2f", m.gpuSpeed))
                 : "no GPU in use (CPU computation)",
             hw.threads, MethodSelector.fmtBytes(s.usableBytes));
         o.println();
@@ -96,6 +98,8 @@ public final class Recommender {
         b.append("  \"machine\": {");
         kv(b, "gpu", gpu); b.append(", "); kv(b, "gpu_name", gpu ? hw.gpuName : ""); b.append(", ");
         kv(b, "gpu_speed_vs_rtx4090", m.gpuSpeed); b.append(", ");
+        kv(b, "gpu_constants_measured", m.fitted); b.append(", ");
+        kv(b, "compute_capability", hw.ccMajor + "." + hw.ccMinor); b.append(", ");
         kv(b, "vram_free_bytes", hw.gpuFreeBytes); b.append(", ");
         kv(b, "threads", hw.threads); b.append(", ");
         kv(b, "usable_host_bytes", s.usableBytes); b.append("},\n");

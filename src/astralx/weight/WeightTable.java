@@ -370,7 +370,8 @@ public class WeightTable {
         long hostFree = rt.maxMemory() - (rt.totalMemory() - rt.freeMemory());
         int threads = Math.max(1, cfg.getThreadCount());
         String gpuName = hw != null ? hw.gpuName : null;
-        return astralx.autoconf.MethodSelector.choose(work, useGPU, vramFree, gpuName, hostFree, threads);
+        int cc = hw != null ? hw.ccMajor * 10 + hw.ccMinor : 0;
+        return astralx.autoconf.MethodSelector.choose(work, useGPU, vramFree, gpuName, cc, hostFree, threads);
     }
 
     // -------------------------------------------------------------------------

@@ -17,6 +17,7 @@ source "${ROOT}/scripts/experiment-setting-name.sh"
 "${ROOT}/scripts/build.sh" >/dev/null
 javac -cp "${ROOT}/build" -d "$TEST_CLASSES" \
   "${ROOT}/test/CliPresetsTest.java" \
+  "${ROOT}/test/CostModelTest.java" \
   "${ROOT}/test/PackedSimilarityParityTest.java" \
   "${ROOT}/test/PackedPreflightTest.java" \
   "${ROOT}/test/PolytomyPreprocessingTest.java" \
@@ -26,6 +27,7 @@ javac -cp "${ROOT}/build" -d "$TEST_CLASSES" \
   "${ROOT}/test/ThreadingFailureTest.java" \
   "${ROOT}/test/WideSimilarityBoundaryTest.java"
 java -cp "${ROOT}/build:${TEST_CLASSES}" astralx.CliPresetsTest
+java -cp "${ROOT}/build:${TEST_CLASSES}" astralx.autoconf.CostModelTest
 java -cp "${ROOT}/build:${TEST_CLASSES}" astralx.completion.PackedMatrixBoundaryTest
 java -cp "${ROOT}/build:${TEST_CLASSES}" PolytomyPreprocessingTest \
   "${ROOT}/test/input/completion/incomplete_polytomy_7taxa.tre"

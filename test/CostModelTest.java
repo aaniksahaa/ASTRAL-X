@@ -1,0 +1,32 @@
+package astralx.autoconf;
+
+/**
+ * Checks of the cost model's device arithmetic against what the CUDA weight
+ * kernel itself reports (prefix mode and shared memory per block in its log).
+ */
+public final class CostModelTest {
+    public static void main(String[] args) {
+        // RTX 4090 (8.9): angiosperms, largest gene tree 9,354 leaves -> SHARED, 75.1 KB per block,
+        // one block per SM; 1,000-leaf trees -> 9.8 KB, thread-limited to 6 blocks.
+        check(CostModel.prefixBlocksPerSm(9354, 89) == 1, "9354 leaves on 8.9: 1 block");
+        check(CostModel.prefixBlocksPerSm(1000, 89) == 6, "1000 leaves on 8.9: 6 blocks");
+        check(CostModel.prefixBlocksPerSm(48, 89) == 6, "48 leaves on 8.9: 6 blocks");
+        check(CostModel.prefixBlocksPerSm(5000, 89) == 2, "5000 leaves on 8.9: 2 blocks");
+        // Above ~12k leaves the two prefix rows exceed the 99 KB opt-in limit: global mode.
+        check(CostModel.prefixBlocksPerSm(12000, 89) > 0, "12000 leaves on 8.9: still shared");
+        check(CostModel.prefixBlocksPerSm(13000, 89) == 0, "13000 leaves on 8.9: global");
+        // H100 (9.0) has 228 KB per SM: angiosperm trees leave room for two blocks.
+        check(CostModel.prefixBlocksPerSm(9354, 90) == 2, "9354 leaves on 9.0: 2 blocks");
+        check(CostModel.prefixBlocksPerSm(20000, 90) == 1, "20000 leaves on 9.0: 1 block");
+        // Device lookup: measured classes by name, others scaled from the reference.
+        check(CostModel.fittedDevice("NVIDIA GeForce RTX 4090") != null, "4090 fitted");
+        check(CostModel.fittedDevice("NVIDIA GeForce RTX 3050 6GB Laptop GPU") == null, "3050 not fitted");
+        check(CostModel.gpuSpeed("NVIDIA GH200 480GB") == 0.9, "GH200 before H200");
+        check(CostModel.gpuSpeed("NVIDIA A100-SXM4-80GB") == 0.55, "A100 before A10");
+        System.out.println("Cost model device arithmetic: PASS");
+    }
+
+    private static void check(boolean c, String label) {
+        if (!c) throw new AssertionError("failed: " + label);
+    }
+}
