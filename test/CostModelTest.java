@@ -29,6 +29,10 @@ public final class CostModelTest {
         check(CostModel.prefixPenalty(10000, 89, ref) < ref.psGlobal, "10000 leaves on 8.9: shared curve");
         check(CostModel.prefixPenalty(15000, 90, ref) < ref.psGlobal, "15000 leaves on 9.0: still shared");
         check(CostModel.prefixPenalty(500, 89, ref) == 1.0, "small trees: no slowdown");
+
+        double r1k = SearchSpaceSelector.s2TimeRatio(1000), r75k = SearchSpaceSelector.s2TimeRatio(75000);
+        check(r1k > 1.6 && r1k < 1.7, "S2/S1 time at 1,000 taxa ~1.66");
+        check(r75k > 2.6 && r75k < 2.8 && r75k > r1k, "S2/S1 time at 75,000 taxa ~2.7");
         System.out.println("Cost model device arithmetic: PASS");
     }
 

@@ -66,14 +66,12 @@ final class ModelCoefficients {
     // END GENERATED
 
     // ── Search space ──────────────────────────────────────────────────────
-    // Saturation: below these, S1/S2/S3 returned the same tree in the benchmarks.
-    static final double U_SATURATED = 0.05;        // unseen-cluster mass N1/N
+    // Saturation: below both, S1 is used; otherwise the broadest mode that fits.
+    // In the benchmarks no complete input below u = 0.04 gained more than 1e-7
+    // in quartet score from a broader mode; from u = 0.045 on, inputs with 48 or
+    // more taxa did (up to 7%).
+    static final double U_SATURATED = 0.04;        // unseen-cluster mass N1/N
     static final double MISSING_SATURATED = 0.05;  // missing-data fraction
-    // Strong undersampling: S3 (expanded) preferred over S2 when affordable.
-    static final double U_HIGH = 0.30;
-    static final double MISSING_HIGH = 0.20;
-    static final double K_OVER_N_LOW = 0.10;       // genes per taxon
-    static final double POLYTOMOUS_TREES_HIGH = 0.50;
 
     // Host memory of the tree-local search space (bytes): B0 + BM * M, M = sum_i |L_i|.
     static final double S1_MEM_B0 = 600e6;
@@ -83,7 +81,9 @@ final class ModelCoefficients {
     static final double S2_PAIR_BYTES_UNPACKED = 36;   // n <= 46,340: four n x n doubles + UPGMA
     static final double S2_PAIR_BYTES_PACKED = 12;     // larger n: packed triangles
     static final double S2_PAIR_BYTES_COMPLETION = 4;  // int n x n nearest-neighbour rows
-    // Rough time of S2 and S3 relative to S1 (for reports and --auto-time-factor).
-    static final double S2_TIME_RATIO_A = 1.5, S2_TIME_RATIO_B = 8.0;   // ratio = A + B*u
-    static final double S3_OVER_S2 = 1.2;
+    // Rough time of S2 and S3 relative to S1 (for reports and --auto-time-factor):
+    // S2/S1 = 1 + C * n^E, fitted on 229 complete-input benchmarks (median
+    // predicted/observed 1.01, 10-90% 0.74-1.16); S3/S2 = median of 197 inputs.
+    static final double S2_TIME_C = 0.139, S2_TIME_EXP = 0.225;
+    static final double S3_OVER_S2 = 1.1;
 }

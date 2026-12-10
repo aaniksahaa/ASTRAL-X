@@ -9,18 +9,19 @@ import java.util.Locale;
  * after the gene trees are parsed, from the {@link InputProfile} and the
  * machine's memory.
  *
- * <p>The rule is deliberately small, so that it can be stated in a table:
+ * <p>The rule is deliberately small, so that it can be stated in one line:
  * <ol>
- *   <li><b>Saturated input</b> (few unseen clusters and little missing data):
- *       S1.  The gene trees themselves already contain the candidate clusters;
- *       broader modes returned the same tree in the benchmarks, at a multiple
- *       of the time.</li>
- *   <li><b>Strongly undersampled</b> (many unseen clusters, heavy missing data,
- *       few genes per taxon, or many polytomous gene trees): S3 if it fits in
- *       memory.</li>
- *   <li><b>Otherwise unsaturated</b>: S2 if it fits in memory.</li>
- *   <li>If the broader mode does not fit: the next narrower one, with a note on
- *       how much memory the broader mode would need.</li>
+ *   <li><b>Saturated input</b> (unseen-cluster mass below 0.04 and less than 5%
+ *       missing data): S1.  The gene trees themselves already contain the
+ *       candidate clusters; in the benchmarks (up to 2,000 taxa) the broader
+ *       modes raised the quartet score of no such input by more than 1e-7, at
+ *       1.2-1.7x the time.  At 25,000-75,000 taxa they changed the RF rate by at
+ *       most 0.0003, at 3-5x the time.</li>
+ *   <li><b>Unsaturated input</b>: the broadest mode that fits in memory, S3,
+ *       else S2.  S3 raised the quartet score over S2 on 67 of 175 benchmark
+ *       inputs, lowered it on none by more than 1e-6, and took a median 1.1x
+ *       the time of S2.</li>
+ *   <li>If neither fits: S1, with a note on how much memory S2 would need.</li>
  * </ol>
  * An optional time factor ({@code --auto-time-factor F}) additionally rejects a
  * broader mode whose predicted time exceeds F times that of S1.
@@ -41,7 +42,7 @@ public final class SearchSpaceSelector {
     public static final class Decision {
         public final String chosen;          // S1 | S2 | S3
         public final String confidence;      // clear | likely
-        public final String situation;       // saturated | unsaturated | strongly undersampled
+        public final String situation;       // saturated | unsaturated
         public final List<String> reasons;
         public final Option[] options;
         public final long usableBytes;
@@ -73,13 +74,11 @@ public final class SearchSpaceSelector {
     public static Decision choose(InputProfile p, HardwareProfile hw, double timeFactor) {
         double u = p.unseenMass();
         double miss = p.missingFraction;
-        double kn = p.n == 0 ? 0 : (double) p.k / p.n;
-        double poly = p.k == 0 ? 0 : (double) p.polytomousTrees / p.k;
 
         long usable = usableBytes(hw);
         long s1 = s1Bytes(p);
         long extra = broaderModeExtraBytes(p.n, p.incompleteTrees > 0);
-        double r2 = ModelCoefficients.S2_TIME_RATIO_A + ModelCoefficients.S2_TIME_RATIO_B * u;
+        double r2 = s2TimeRatio(p.n);
         double r3 = r2 * ModelCoefficients.S3_OVER_S2;
         Option o1 = new Option("S1", s1, 1.0, s1 <= usable);
         Option o2 = new Option("S2", s1 + extra, r2, s1 + extra <= usable
@@ -98,24 +97,27 @@ public final class SearchSpaceSelector {
             return new Decision("S1", conf, "saturated", why, opts, usable);
         }
 
-        List<String> triggers = new ArrayList<>();
-        if (u >= ModelCoefficients.U_HIGH) triggers.add(String.format(Locale.ROOT, "unseen-cluster mass %.2f", u));
-        if (miss >= ModelCoefficients.MISSING_HIGH) triggers.add(String.format(Locale.ROOT, "missing data %.0f%%", 100 * miss));
-        if (kn < ModelCoefficients.K_OVER_N_LOW) triggers.add(String.format(Locale.ROOT, "%.2f genes per taxon", kn));
-        if (poly >= ModelCoefficients.POLYTOMOUS_TREES_HIGH) triggers.add(String.format(Locale.ROOT, "%.0f%% polytomous gene trees", 100 * poly));
-        boolean strong = !triggers.isEmpty();
-        String situation = strong ? "strongly undersampled" : "unsaturated";
-        if (strong) why.add(String.join(", ", triggers));
-        else why.add(String.format(Locale.ROOT, "unseen-cluster mass %.3f, missing data %.1f%%: "
-            + "the gene trees may lack clusters of the species tree", u, 100 * miss));
+        List<String> causes = new ArrayList<>();
+        if (u >= ModelCoefficients.U_SATURATED)
+            causes.add(String.format(Locale.ROOT, "unseen-cluster mass %.3f >= %.2f", u, ModelCoefficients.U_SATURATED));
+        if (miss >= ModelCoefficients.MISSING_SATURATED)
+            causes.add(String.format(Locale.ROOT, "missing data %.1f%% >= %.0f%%", 100 * miss,
+                100 * ModelCoefficients.MISSING_SATURATED));
+        why.add(String.join(", ", causes) + ": the gene trees may lack clusters of the species tree");
+        // Clear when far from the saturation boundary on either count.
+        String conf = (u >= 2 * ModelCoefficients.U_SATURATED || miss >= 2 * ModelCoefficients.MISSING_SATURATED)
+            ? "clear" : "likely";
 
-        if (strong && o3.fits) return new Decision("S3", "likely", situation, why, opts, usable);
-        if (o2.fits) {
-            if (strong) why.add("S3 " + notFit(o3, usable, timeFactor));
-            return new Decision("S2", "likely", situation, why, opts, usable);
-        }
+        if (o3.fits) return new Decision("S3", conf, "unsaturated", why, opts, usable);
+        why.add("S3 " + notFit(o3, usable, timeFactor));
+        if (o2.fits) return new Decision("S2", conf, "unsaturated", why, opts, usable);
         why.add("S2 " + notFit(o2, usable, timeFactor));
-        return new Decision("S1", "forced", situation, why, opts, usable);
+        return new Decision("S1", "forced", "unsaturated", why, opts, usable);
+    }
+
+    /** Rough wall time of S2 relative to S1, fitted against the number of taxa. */
+    static double s2TimeRatio(int n) {
+        return 1.0 + ModelCoefficients.S2_TIME_C * Math.pow(Math.max(n, 4), ModelCoefficients.S2_TIME_EXP);
     }
 
     private static String notFit(Option o, long usable, double timeFactor) {

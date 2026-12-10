@@ -137,22 +137,24 @@ method ranking for a broader search space is extrapolated from S1 unless
 laptop with an RTX 3050 and 15 GB of RAM):
 
 ```
-Search space         -> S1   (strongly undersampled input; forced)
-  why: unseen-cluster mass 0.70, 0.04 genes per taxon
-  why: S2 would need ~7.1 GB of memory, 5.4 GB usable
-Intersection method  -> I3 postorder propagation   (clear; next best I2 is 2.7x slower)
+Search space         -> S1   (unsaturated input; forced)
+  why: unseen-cluster mass 0.697 >= 0.04, missing data 15.2% >= 5%: the gene trees may lack clusters of the species tree
+  why: S3 would need ~7.5 GB of memory, 5.9 GB usable
+  why: S2 would need ~7.1 GB of memory, 5.9 GB usable
+Intersection method  -> I3 postorder propagation   (clear; next best I2 is 3.1x slower)
 ```
 
 How the choices are made:
 
 - **Search space.** The deciding quantity is how completely the gene trees
   cover the clusters of the species tree. ASTRAL-X estimates it by the share of
-  gene-tree clusters seen in only one tree (Good-Turing unseen mass), together
-  with the missing-data fraction and the number of genes per taxon. Saturated
-  inputs get S1 (broader spaces returned the same tree in every such benchmark,
-  at 1.2-1.7x the time); unsaturated or incomplete inputs get S2, and strongly
-  undersampled ones S3, when their memory (an n x n similarity matrix) fits;
-  otherwise the broadest mode that fits, with a note.
+  gene-tree clusters seen in only one tree (Good-Turing unseen mass u),
+  together with the missing-data fraction. Saturated inputs (u < 0.04 and less
+  than 5% missing data) get S1: in the benchmarks, broader spaces raised the
+  quartet score of no such input by more than 1e-7, at 1.2-1.7x the time. All other inputs
+  get the broadest mode whose memory (an n x n similarity matrix) fits, S3 and
+  otherwise S2, with a note; S3 costs about 1.1x the time of S2 and raised the
+  score over S2 on 38% of the benchmark inputs.
 - **Intersection method.** Each method's time is predicted from its dominant
   operation count on the actual candidates (the complexity analysis of the
   paper), with constants measured per device; resident data that would not fit

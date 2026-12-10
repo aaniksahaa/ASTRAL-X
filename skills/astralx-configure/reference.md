@@ -33,9 +33,11 @@ Why the winners differ:
   - a thread block keeps two prefix rows of the largest gene tree in shared
     memory (8(L+1) bytes + 4 KB). At L = 9,354 (angiosperms) only one block
     fits per multiprocessor on an RTX 4090 instead of six, and the rate drops
-    3.4x. Above ~12k leaves (on GPUs with 100 KB of shared memory per SM) the
-    rows move to global memory. H100-class GPUs (228 KB per SM) fit twice as
-    many blocks.
+    3-6x. Above ~12.2k leaves (on GPUs with 100 KB of shared memory per SM) the
+    rows move to global memory and the rate drops ~24x: on Yule gene trees
+    with 15,000 leaves I2 took 122 s against 7.8 s for I1 and 12.5 s for I3
+    (20,000 leaves: 383 s). H100-class GPUs (228 KB per SM) fit twice as many
+    blocks and keep the shared path up to ~28k leaves.
 - **I3 postorder propagation** costs a nearly constant 5-9 ns per (candidate x
   gene-tree node) on an RTX 4090, whatever the tree size or count.
 - **I1 smaller-side traversal** depends on tree shape: on caterpillar gene
@@ -43,10 +45,12 @@ Why the winners differ:
 - **I4 bitwise** is competitive only when n is small (one or two 64-bit words).
 
 Automatic choice, validated by leaving each dataset family out of the fit
-(RTX 4090, 118 dataset x search-space groups): the fastest method was chosen
+(RTX 4090, 122 dataset x search-space groups): the fastest method was chosen
 in 75% of groups; time of the chosen method over the fastest: median 1.00,
 90th percentile 1.05, worst 1.48 (avian-48, I4 chosen where I3 was fastest; a
-close call by prediction). Always using I2 instead: worst 5.5x.
+close call by prediction). Always using I2 instead: worst 5.5x. RTX 3070 (21
+groups so far): worst 1.19. On the whole run's wall time (143 groups): median
+1.00, worst 1.39; always I2: worst 4.7x.
 
 ## Search spaces
 
@@ -65,7 +69,7 @@ to the published tree on biological data) by unseen-cluster mass u:
 | Angiosperms | 0.70 | 0.15 | 0.375 / 0.160 / - | 8.0 |
 | Avian-48 (14,446 genes) | 0.43 | 0.03 | 0.156 / 0.178 / 0.178 | 8.5 |
 
-Readings: saturated inputs (u below ~0.05, complete trees) gain nothing from
+Readings: saturated inputs (u below 0.04, complete trees) gain nothing from
 broader spaces; missing data is the strongest reason for S2/S3 (and S2 can be
 faster than S1 there). On avian-48 the RF to the published tree is one edge
 worse with S2/S3, but that tree was inferred by ASTRAL with its own search
@@ -73,15 +77,39 @@ space; by the objective S2/S3 are better (quartet score 1.231993e9 vs
 1.229263e9, +0.22%). Biological RF values measure agreement with a published
 tree, not accuracy.
 
-Across 49 (machine, dataset) pairs: u < 0.05 with complete trees, 27 sets,
-broader space never changed the tree; 0.05 <= u < 0.15, 9 sets, it helped in 1
-(u = 0.089, 48 edges); u >= 0.15 or missing data, 13 sets, it improved the
-objective in all 13. S3 over S2 costs a median 1.11x time (max 1.74x) and
-changed the tree in 3 sets (better in 2, by 7 and 1 edges).
+Quartet-score gain of the broader spaces by u, on 203 benchmark inputs with
+less than 5% missing data (one machine per input):
 
-The paper's scale sweep (up to 40,000 taxa, 1,000 genes, moderate ILS) found
-RF of S1, S2 and S3 within 0.0004 of each other at every size, while S2 took
-3-3.5x the time of S1 at 30-40k taxa (40k: 1,124 s vs 319 s; 67 vs 36 GB).
+| u | inputs | gained score | largest gain |
+|---|---|---|---|
+| < 0.04 | 53 | 1 (by 1.5e-8) | 1.5e-8 |
+| 0.04-0.05 | 7 | 1 | 1.6% (ASTRAL-II 500 taxa, 5 edges) |
+| 0.05-0.12 | 41 | 12 | 7.4% (48 edges) |
+| >= 0.12 | 102 | 83 | 15.5% |
+
+Inputs with 11-37 taxa did not gain up to u = 0.12 (they also run in about a
+second either way). Hence the saturation threshold u < 0.04.
+
+Policies compared on 175 inputs of one grid (RTX 3070; mean RF to the true or
+reference tree, time relative to S1):
+
+| Policy | Mean RF | Median time | Inputs > 1 edge worse than always-S3 |
+|---|---|---|---|
+| always S1 | 0.217 | 1.00 | 92 |
+| always S2 | 0.097 | 1.30 | 50 |
+| always S3 | 0.083 | 1.47 | 0 |
+| saturated -> S1, else S3 (the rule) | 0.083 | 1.44 | 1 |
+
+S3 vs S2: S3 raised the quartet score on 67 of 175 inputs, lowered it on none
+(on 1KP elsewhere, by 1e-6, because polytomies are refined for inference but
+kept for the reported score), median 1.12x the time, max 1.86x. In the paper's
+scale sweep (23 conditions, up to 75,000 taxa) S3 took 0.97-1.16x the time and
+0.91-1.18x the memory of S2.
+
+The paper's scale sweep (up to 75,000 taxa, 1,000 genes, moderate ILS; u =
+0.0068 at 10,000 and 0.0072 at 50,000 taxa, i.e. saturated) found RF of S1, S2
+and S3 within 0.0004 of each other at every size, while S2 took 3-5x the time
+of S1 at 25-75k taxa (40k: 1,124 s vs 319 s; 75k: 6,463 s vs 1,238 s).
 
 ## Memory
 
