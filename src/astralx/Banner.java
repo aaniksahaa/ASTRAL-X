@@ -175,7 +175,19 @@ public class Banner {
         out.println();
 
         // ── Search ─────────────────────────────────────────────────────────
-        out.println("    " + row("Search mode",   c(WHT, cfg.getSearchMode().name().toLowerCase())));
+        if (cfg.isSearchSpaceAuto()) {
+            out.println("    " + row("Search space", c(WHT, "auto")
+                + c(DIM, "  (chosen after parsing, from the input profile and memory)")));
+        } else {
+            String space = cfg.getSearchMode() == Config.SearchMode.LOCAL ? "S1 tree-local"
+                : cfg.isConsensusExperimental() ? "S3 expanded"
+                : cfg.isAutoCompleteIncompleteTrees() ? "S2 cross-tree-augmented"
+                : "full search, no completion (custom)";
+            out.println("    " + row("Search space", c(WHT, space)));
+        }
+        out.println("    " + row("Intersection method", cfg.isIntersectionMethodAuto()
+            ? c(WHT, "auto") + c(DIM, "  (chosen at the weight phase, from exact work counts)")
+            : c(WHT, methodLabel(cfg.getWeightIntersectionMethod()))));
         out.println("    " + row("Hash seeds",    c(WHT, String.valueOf(cfg.getNumHashSeeds()))));
 
         String verbStr = switch (cfg.getVerbosity()) {
@@ -246,5 +258,14 @@ public class Banner {
         if (bytes >= 1_000_000L)     return String.format("%.0f MB", bytes / 1e6);
         if (bytes >= 1_000L)         return String.format("%.0f KB", bytes / 1e3);
         return bytes + " B";
+    }
+
+    static String methodLabel(Config.WeightIntersectionMethod m) {
+        return switch (m) {
+            case SMALLER_SIDE_TRAVERSAL -> "I1 smaller-side traversal";
+            case PREFIX_SUM -> "I2 prefix sums";
+            case SIMPLE_TREE_WALK -> "I3 postorder propagation";
+            case BITSET -> "I4 bitwise";
+        };
     }
 }

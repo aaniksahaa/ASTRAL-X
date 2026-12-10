@@ -161,8 +161,11 @@ public class WeightTable {
         if (cfgAuto.isIntersectionMethodAuto() && work != null) {
             astralx.autoconf.MethodSelector.Decision d = selectMethod(work, useGPU, cfgAuto);
             cfgAuto.setWeightIntersectionMethod(d.method());
-            cfgAuto.setMethodDecision(d.chosen.code() + " " + astralx.autoconf.CostModel.NAME[d.chosen.method]
-                + " (auto, " + d.confidence + ")");
+            // The run summary reports the main weight phase (the first decision); later
+            // weight computations (final scoring, support) are chosen afresh and only logged.
+            if (cfgAuto.getMethodDecision() == null)
+                cfgAuto.setMethodDecision(d.chosen.code() + " " + astralx.autoconf.CostModel.NAME[d.chosen.method]
+                    + " (auto, " + d.confidence + ")");
             Logging.info("Intersection method (auto): %s", d.summary());
         }
 

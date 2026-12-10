@@ -224,6 +224,11 @@ public class PhaseLogger {
             String.format(java.util.Locale.ROOT, "%.3f s", elapsedMs / 1000.0))));
         System.err.println("    " + summaryRow("Max CPU RAM", cpuValue));
         System.err.println("    " + summaryRow("Max GPU VRAM", gpuValue));
+        Config cfg = Config.getInstance();
+        if (cfg.getSearchSpaceDecision() != null)
+            System.err.println("    " + summaryRow("Search space", c(WHT, cfg.getSearchSpaceDecision())));
+        if (cfg.getMethodDecision() != null)
+            System.err.println("    " + summaryRow("Intersection", c(WHT, cfg.getMethodDecision())));
         System.err.println();
     }
 
