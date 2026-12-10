@@ -14,27 +14,40 @@ import java.util.SplittableRandom;
  * recommend a search-space mode and to predict resource usage.
  *
  * <p>Everything here is computed from the parsed gene trees in
- * {@code O(sum_i |L_i| log(sum_i |L_i|))} time and {@code O(sum_i |L_i|)}
- * transient memory, so it is negligible next to inference itself.
+ * {@code O(M)} time, with {@code M = sum_i |L_i|}, plus the sort of a bounded
+ * sample of hash keys, so it is negligible next to inference itself.
  *
  * <p>Statistics:
  * <ul>
- *   <li>{@code n}, {@code k}, {@code M = sum_i |L_i|}, the number of incomplete
- *       trees and the missing-data fraction {@code 1 - M/(n k)};</li>
+ *   <li>{@code n}, {@code k}, {@code M}, the number of incomplete trees and the
+ *       missing-data fraction {@code 1 - M/(n k)};</li>
  *   <li>the fraction of gene trees with polytomies;</li>
  *   <li>gene-tree imbalance: the Sackin index of each tree as stored, scaled to
  *       {@code [0,1]} between the most balanced and the caterpillar shape with
  *       the same number of leaves (0 = balanced, 1 = caterpillar);</li>
- *   <li>bipartition redundancy: every non-trivial bipartition of every gene tree
- *       (relative to its own leaf set) is hashed; {@code N} is the number of
- *       bipartition occurrences, {@code D} the number of distinct ones and
- *       {@code N1} the number seen in exactly one gene tree. The Good-Turing
- *       estimate {@code N1/N} is the probability that a bipartition of a new gene
- *       tree from the same distribution would be absent from the trees at hand,
- *       i.e. how far the tree-local candidate set is from saturation.</li>
+ *   <li>candidate-cluster coverage.  Every non-trivial bipartition {@code A|B}
+ *       of every gene tree contributes its two sides {@code A} and {@code B} as
+ *       taxon subsets; these are exactly the clusters the tree-local search
+ *       space takes from that tree (for an incomplete tree, together with their
+ *       complements in the full taxon set, which have the same frequencies).
+ *       {@code N} is the number of side occurrences, {@code D} the number of
+ *       distinct sides and {@code N1} the number seen exactly once.  The
+ *       Good-Turing estimate {@code N1/N} is the probability that a cluster of a
+ *       new gene tree from the same distribution would be absent from the trees
+ *       at hand: how far the tree-local candidate set is from saturation.  On
+ *       complete trees it equals the same statistic computed on bipartitions.</li>
  * </ul>
+ *
+ * <p>Large inputs: sides are identified by 64-bit hashes and only the hashes
+ * whose top {@code s} bits are zero are kept (a fixed fraction {@code 2^-s} of
+ * the hash space, chosen so that at most {@link #KEY_BUDGET} keys are stored).
+ * Every occurrence of a kept side is kept, so frequencies, and hence
+ * {@code N1/N}, remain unbiased.
  */
 public final class InputProfile {
+    /** Maximum number of side hashes kept in memory (8 bytes each). */
+    public static final long KEY_BUDGET = 1L << 24;
+
     public final int n;
     public final int k;
     public final long leafOccurrences;      // M = sum_i |L_i|
@@ -43,114 +56,108 @@ public final class InputProfile {
     public final int polytomousTrees;
     public final double meanImbalance;      // mean scaled Sackin, 0 balanced .. 1 caterpillar
     public final double maxImbalance;
-    public final long bipartitionOccurrences;   // N
-    public final long distinctBipartitions;     // D
-    public final long singletonBipartitions;    // N1
+    public final long sideOccurrences;      // N (sampled)
+    public final long distinctSides;        // D (sampled)
+    public final long singletonSides;       // N1 (sampled)
+    public final int sampleShift;           // s: fraction 2^-s of the hash space kept
     public final long millis;
 
     private InputProfile(int n, int k, long m, int inc, int poly, double meanImb, double maxImb,
-                         long bipN, long bipD, long bipN1, long millis) {
+                         long sideN, long sideD, long sideN1, int shift, long millis) {
         this.n = n; this.k = k; this.leafOccurrences = m; this.incompleteTrees = inc;
         this.missingFraction = (n > 0 && k > 0) ? 1.0 - (double) m / ((double) n * k) : 0.0;
         this.polytomousTrees = poly;
         this.meanImbalance = meanImb; this.maxImbalance = maxImb;
-        this.bipartitionOccurrences = bipN; this.distinctBipartitions = bipD;
-        this.singletonBipartitions = bipN1; this.millis = millis;
+        this.sideOccurrences = sideN; this.distinctSides = sideD;
+        this.singletonSides = sideN1; this.sampleShift = shift; this.millis = millis;
     }
 
-    /** Good-Turing unseen-bipartition mass N1/N (0 = saturated, 1 = every bipartition unique). */
+    /** Good-Turing unseen-cluster mass N1/N (0 = saturated, 1 = every cluster unique). */
     public double unseenMass() {
-        return bipartitionOccurrences == 0 ? 0.0 : (double) singletonBipartitions / bipartitionOccurrences;
+        return sideOccurrences == 0 ? 0.0 : (double) singletonSides / sideOccurrences;
     }
 
-    /** Distinct / total bipartitions (1/k = all trees identical, 1 = all bipartitions unique). */
+    /** Distinct / total sides (1/k = all trees identical, 1 = all clusters unique). */
     public double distinctRatio() {
-        return bipartitionOccurrences == 0 ? 0.0 : (double) distinctBipartitions / bipartitionOccurrences;
+        return sideOccurrences == 0 ? 0.0 : (double) distinctSides / sideOccurrences;
     }
 
     public double meanLeaves() { return k == 0 ? 0 : (double) leafOccurrences / k; }
 
-    /** Compute the profile of the first {@code k} trees of {@code trees}. */
+    /** Compute the profile of the first {@code numGeneTrees} trees of {@code trees}. */
     public static InputProfile compute(List<Tree> trees, int numGeneTrees, int n) {
         long t0 = System.nanoTime();
-        int k = numGeneTrees;
-        long m = 0;
+        final int k = numGeneTrees;
+        long m = 0, total = 0;
         int inc = 0, poly = 0;
-        long[] offsets = new long[k + 1];
         for (int g = 0; g < k; g++) {
             Tree t = trees.get(g);
             m += t.leafCount;
             if (!t.isComplete) inc++;
             if (t.hasPolytomy) poly++;
-            // at most leafCount - 3 non-trivial bipartitions per unrooted tree
-            offsets[g + 1] = offsets[g] + Math.max(0, t.leafCount - 3);
+            total += 2L * Math.max(0, t.leafCount - 3);   // two sides per non-trivial bipartition
         }
-        long cap = offsets[k];
-        if (cap > Integer.MAX_VALUE - 16) {
-            // Too many to hold in one array: hash a deterministic subset of
-            // trees so that the profile stays cheap.  Statistics then describe
-            // that subset (documented in the log line).
-            cap = Integer.MAX_VALUE - 16;
-        }
-        final long capF = cap;
+        int s = 0;
+        while ((total >>> s) > KEY_BUDGET) s++;
+        final int shift = s;
 
         // Random 64-bit value per taxon (fixed seed: deterministic profiles).
         long[] taxonHash = new long[n];
         SplittableRandom rnd = new SplittableRandom(0x5eed_a57a_1c0fL);
         for (int i = 0; i < n; i++) taxonHash[i] = rnd.nextLong() | 1L;
 
-        final long[] keys = new long[(int) cap];
-        int[] used = new int[k];               // keys written per tree
+        long[][] perTree = new long[k][];
+        int[] used = new int[k];
         double[] imb = new double[k];
         Threading.processRangeParallel(k, g -> {
             Tree t = trees.get(g);
-            long base = offsets[g];
-            if (base >= capF) { imb[g] = Double.NaN; return; }
             int L = t.leafCount;
-            // prefix sums of taxon hashes along the postorder leaf array
             long[] pfx = new long[L + 1];
             for (int p = 0; p < L; p++) pfx[p + 1] = pfx[p] + taxonHash[t.postorderArray[p]];
             long whole = pfx[L];
-            long leafSetTag = mix(whole ^ 0x9E3779B97F4A7C15L);
-            long sackin = 0;
+            int expect = (int) Math.min(Integer.MAX_VALUE - 8,
+                Math.max(4, ((2L * Math.max(0, L - 3)) >>> shift) * 2 + 16));
+            long[] buf = new long[expect];
             int written = 0;
-            int limit = (int) Math.min(L - 3L, capF - base);
-            // iterative traversal of internal nodes
+            long sackin = 0;
             ArrayDeque<TreeNode> st = new ArrayDeque<>();
             st.push(t.root);
-            TreeNode rootSkip = null;
-            if (!t.root.isLeaf() && !t.root.isPolytomous()) {
-                // the two root edges of a rooted binary tree induce one bipartition
-                rootSkip = t.root.right;
-            }
+            // the two root edges of a rooted binary tree induce one bipartition
+            TreeNode rootSkip = (!t.root.isLeaf() && !t.root.isPolytomous()) ? t.root.right : null;
             while (!st.isEmpty()) {
                 TreeNode u = st.pop();
                 if (u.isLeaf()) continue;
                 int sz = u.rangeSize();
                 sackin += sz;
-                if (u != t.root && u != rootSkip && sz >= 2 && sz <= L - 2 && written < limit) {
+                if (u != t.root && u != rootSkip && sz >= 2 && sz <= L - 2) {
                     long h = pfx[u.rangeEnd] - pfx[u.rangeStart];
-                    long hc = whole - h;
-                    long canon = Long.compareUnsigned(h, hc) <= 0 ? h : hc;
-                    keys[(int) (base + written)] = mix(canon) ^ leafSetTag;
-                    written++;
+                    long a = mix(h), b = mix(whole - h);
+                    if (sampled(a, shift)) {
+                        if (written == buf.length) buf = Arrays.copyOf(buf, buf.length * 2);
+                        buf[written++] = a;
+                    }
+                    if (sampled(b, shift)) {
+                        if (written == buf.length) buf = Arrays.copyOf(buf, buf.length * 2);
+                        buf[written++] = b;
+                    }
                 }
                 if (u.isPolytomous()) { for (TreeNode c : u.children) st.push(c); }
                 else { st.push(u.left); st.push(u.right); }
             }
+            perTree[g] = buf;
             used[g] = written;
             imb[g] = scaledSackin(sackin, L);
         });
 
-        // Compact (trees may contribute fewer than L-3 keys: polytomies, small trees)
-        long total = 0;
-        for (int g = 0; g < k; g++) total += used[g];
-        long[] all = new long[(int) total];
+        long kept = 0;
+        for (int g = 0; g < k; g++) kept += used[g];
+        long[] all = new long[(int) Math.min(kept, Integer.MAX_VALUE - 8)];
         int w = 0;
-        for (int g = 0; g < k; g++) {
-            if (offsets[g] >= capF) break;
-            System.arraycopy(keys, (int) offsets[g], all, w, used[g]);
-            w += used[g];
+        for (int g = 0; g < k && w < all.length; g++) {
+            int c = Math.min(used[g], all.length - w);
+            System.arraycopy(perTree[g], 0, all, w, c);
+            w += c;
+            perTree[g] = null;
         }
         Arrays.parallelSort(all, 0, w);
         long distinct = 0, singletons = 0;
@@ -166,7 +173,7 @@ public final class InputProfile {
         for (double v : imb) if (!Double.isNaN(v)) { sum += v; mx = Math.max(mx, v); cnt++; }
         long ms = (System.nanoTime() - t0) / 1_000_000;
         return new InputProfile(n, k, m, inc, poly, cnt == 0 ? 0 : sum / cnt, mx,
-                                w, distinct, singletons, ms);
+                                w, distinct, singletons, shift, ms);
     }
 
     /** Sackin index scaled to [0,1] between the balanced minimum and the caterpillar maximum. */
@@ -180,6 +187,11 @@ public final class InputProfile {
         return Math.max(0.0, Math.min(1.0, v));
     }
 
+    /** True if the key lies in the kept fraction 2^-shift of the hash space (top bits zero). */
+    private static boolean sampled(long key, int shift) {
+        return shift == 0 || (key >>> (64 - shift)) == 0;
+    }
+
     private static long mix(long z) {
         z = (z ^ (z >>> 33)) * 0xff51afd7ed558ccdL;
         z = (z ^ (z >>> 33)) * 0xc4ceb9fe1a85ec53L;
@@ -190,10 +202,10 @@ public final class InputProfile {
     public String toLogLine() {
         return String.format(java.util.Locale.ROOT,
             "n=%d k=%d M=%d incompleteTrees=%d missingFraction=%.6f polytomousTrees=%d "
-            + "meanImbalance=%.6f maxImbalance=%.6f bipN=%d bipDistinct=%d bipSingletons=%d "
-            + "unseenMass=%.6f distinctRatio=%.6f profileMs=%d",
+            + "meanImbalance=%.6f maxImbalance=%.6f sideN=%d sideDistinct=%d sideSingletons=%d "
+            + "sampleShift=%d unseenMass=%.6f distinctRatio=%.6f profileVersion=2 profileMs=%d",
             n, k, leafOccurrences, incompleteTrees, missingFraction, polytomousTrees,
-            meanImbalance, maxImbalance, bipartitionOccurrences, distinctBipartitions,
-            singletonBipartitions, unseenMass(), distinctRatio(), millis);
+            meanImbalance, maxImbalance, sideOccurrences, distinctSides,
+            singletonSides, sampleShift, unseenMass(), distinctRatio(), millis);
     }
 }
