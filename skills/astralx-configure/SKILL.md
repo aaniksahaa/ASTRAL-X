@@ -49,7 +49,7 @@ Method choices are safe to leave on auto: they never change the result.
 |---|---|---|---|
 | S1 tree-local | Clusters and transitions of the gene trees themselves (plus full-taxon complements for incomplete trees) | baseline | Many genes per taxon, little missing data: the trees already contain the species tree's clusters |
 | S2 cross-tree-augmented | S1 + clusters of the completed gene trees and a UPGMA guide tree; transitions between any disjoint candidate pair whose union is a candidate | n x n similarity matrix (memory); 1.1-1.7x S1 time when saturated, 2-4x when not | Missing taxa; high discordance; candidates absent from individual trees |
-| S3 expanded | S2 + consensus-guided expansion and further transitions | about the memory of S2; median 1.1x S2 time (max 1.9x in the benchmarks) | Any unsaturated input: it raised the quartet score over S2 on 38% of benchmark inputs |
+| S3 expanded | S2 + consensus-guided expansion and further transitions | about the memory of S2; median 1.1x S2 time, but up to 11x when the gene-tree consensus has large polytomies (few gene trees on many taxa, see below) | Any unsaturated input: it raised the quartet score over S2 on 38% of benchmark inputs |
 
 | Method | Dominant work (per candidate) | Strong when | Weak when |
 |---|---|---|---|
@@ -94,7 +94,11 @@ Method choices are safe to leave on auto: they never change the result.
 `--auto-time-factor F` also rejects modes predicted to take more than F x S1.
 Why S3 rather than S2: on 175 benchmark inputs S3 raised the quartet score over
 S2 on 67, never lowered it by more than 1e-6, and took a median 1.1x the time
-(the paper's scale sweep up to 75,000 taxa: 0.97-1.16x).
+(the paper's scale sweep up to 75,000 taxa: 0.97-1.16x). The exception is an
+input whose greedy consensus has large polytomies (few or poorly resolved gene
+trees on many taxa): S3 resolves them and its candidate set grows, e.g. 11x
+the S2 time on archaea (12,477 taxa, 52 gene trees; +1.1% quartet score). The
+`--recommend` estimate for S3 does not foresee this unless `--deep` builds S3.
 
 **Intersection method** (decided at the start of each weight computation,
 when the candidates are known exactly): predicted time = a + b|Y| + r_m x
@@ -110,7 +114,12 @@ their CPU fallback. Fastest wins; within 10% of the fastest, prefix sums is kept
   S2, and S2 was faster). Use S3 (or S2) whenever it fits.
 - **Few genes, many taxa** (k/n well below 1, e.g. angiosperms 353 genes x
   9,524 taxa): u is high, so S3 if memory allows; the paper's angiosperm tree
-  used S3 + I3.
+  used S3 + I3. Expect S3 to cost far more than 1.1x S2 here: the greedy
+  consensus of few gene trees has large polytomies, and S3 resolves them (log:
+  `[autoconf] consensus ... maxD=`, then `Greedy consensus polytomy phase`).
+  On archaea (12,477 taxa, 52 genes) S3 took 11x the S2 time for +1.1% quartet
+  score. If the user has a time budget, say so and offer S2, or measure with
+  `--recommend --deep`.
 - **Very large, saturated inputs** (e.g. 25,000-75,000 taxa with 1,000 genes,
   u ~ 0.007): S1. In the paper's sweep S2 changed the RF rate by at most 0.0003
   there, at 3-5x the time and 30-70 GB more memory. If the user wants the

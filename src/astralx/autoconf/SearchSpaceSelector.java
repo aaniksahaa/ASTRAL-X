@@ -20,7 +20,9 @@ import java.util.Locale;
  *   <li><b>Unsaturated input</b>: the broadest mode that fits in memory, S3,
  *       else S2.  S3 raised the quartet score over S2 on 67 of 175 benchmark
  *       inputs, lowered it on none by more than 1e-6, and took a median 1.1x
- *       the time of S2.</li>
+ *       the time of S2.  It can take much longer when the greedy consensus of
+ *       the gene trees has large polytomies (11x S2 on 12,477 archaeal taxa with
+ *       52 gene trees, for a 1.1% higher quartet score).</li>
  *   <li>If neither fits: S1, with a note on how much memory S2 would need.</li>
  * </ol>
  * An optional time factor ({@code --auto-time-factor F}) additionally rejects a

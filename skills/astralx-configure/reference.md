@@ -102,7 +102,10 @@ reference tree, time relative to S1):
 
 S3 vs S2: S3 raised the quartet score on 67 of 175 inputs, lowered it on none
 (on 1KP elsewhere, by 1e-6, because polytomies are refined for inference but
-kept for the reported score), median 1.12x the time, max 1.86x. In the paper's
+kept for the reported score), median 1.12x the time, max 1.86x. Biological
+exception: archaea GTDB r220 (12,477 taxa, 52 gene trees, RTX 3070, automatic
+method): S1 117 s, S2 149 s, S3 1,661 s (11x S2: consensus polytomy resolution
+567 s, cross-tree transitions 886 s vs 20 s), quartet score +1.1% over S2. In the paper's
 scale sweep (23 conditions, up to 75,000 taxa) S3 took 0.97-1.16x the time and
 0.91-1.18x the memory of S2.
 

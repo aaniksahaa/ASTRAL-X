@@ -162,8 +162,12 @@ How the choices are made:
   than 5% missing data) get S1: in the benchmarks, broader spaces raised the
   quartet score of no such input by more than 1e-7, at 1.1-1.7x the time. All other inputs
   get the broadest mode whose memory (an n x n similarity matrix) fits, S3 and
-  otherwise S2, with a note; S3 costs about 1.1x the time of S2 and raised the
-  score over S2 on 38% of the benchmark inputs.
+  otherwise S2, with a note. S3 raised the score over S2 on 38% of the benchmark
+  inputs and usually costs about 1.1x the time of S2, but resolving the
+  polytomies of a poorly resolved gene-tree consensus can make it much slower:
+  11x S2 on the archaeal GTDB dataset (12,477 taxa, 52 gene trees), where it
+  also raised the quartet score by 1.1%. Pass `--search-space S2` if that time
+  matters more than the score.
 - **Intersection method.** Each method's time is predicted from its dominant
   operation count on the actual candidates (the complexity analysis of the
   paper), with constants measured per device; resident data that would not fit
