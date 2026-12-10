@@ -4,7 +4,6 @@ import astralx.tree.Tree;
 import astralx.tree.TreeNode;
 import astralx.util.Threading;
 
-import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.List;
 import java.util.SplittableRandom;
@@ -14,7 +13,7 @@ import java.util.SplittableRandom;
  * recommend a search-space mode and to predict resource usage.
  *
  * <p>Everything here is computed from the parsed gene trees in
- * {@code O(M)} time, with {@code M = sum_i |L_i|}, plus the sort of a bounded
+ * {@code O(M)} time, with {@code M = sum_i |L_i|}, plus a counting scatter of a bounded
  * sample of hash keys, so it is negligible next to inference itself.
  *
  * <p>Statistics:
@@ -134,12 +133,14 @@ public final class InputProfile {
             long[] buf = new long[expect];
             int written = 0;
             long sackin = 0;
-            ArrayDeque<TreeNode> st = new ArrayDeque<>();
-            st.push(t.root);
+            // explicit array stack: a tree has fewer than 2L nodes
+            TreeNode[] st = new TreeNode[2 * L + 2];
+            int top = 0;
+            st[top++] = t.root;
             // the two root edges of a rooted binary tree induce one bipartition
             TreeNode rootSkip = (!t.root.isLeaf() && !t.root.isPolytomous()) ? t.root.right : null;
-            while (!st.isEmpty()) {
-                TreeNode u = st.pop();
+            while (top > 0) {
+                TreeNode u = st[--top];
                 if (u.isLeaf()) continue;
                 int sz = u.rangeSize();
                 sackin += sz;
@@ -155,39 +156,85 @@ public final class InputProfile {
                         buf[written++] = b;
                     }
                 }
-                if (u.isPolytomous()) { for (TreeNode c : u.children) st.push(c); }
-                else { st.push(u.left); st.push(u.right); }
+                if (u.isPolytomous()) { for (TreeNode c : u.children) st[top++] = c; }
+                else { st[top++] = u.left; st[top++] = u.right; }
             }
             perTree[g] = buf;
             used[g] = written;
             imb[g] = scaledSackin(sackin, L);
         });
 
-        long kept = 0;
-        for (int g = 0; g < k; g++) kept += used[g];
-        long[] all = new long[(int) Math.min(kept, Integer.MAX_VALUE - 8)];
-        int w = 0;
-        for (int g = 0; g < k && w < all.length; g++) {
-            int c = Math.min(used[g], all.length - w);
-            System.arraycopy(perTree[g], 0, all, w, c);
-            w += c;
-            perTree[g] = null;
-        }
-        Arrays.parallelSort(all, 0, w);
-        long distinct = 0, singletons = 0;
-        int i = 0;
-        while (i < w) {
-            int j = i + 1;
-            while (j < w && all[j] == all[i]) j++;
-            distinct++;
-            if (j - i == 1) singletons++;
-            i = j;
-        }
+        long[] ds = countSides(perTree, used, shift);
+        long w = ds[0], distinct = ds[1], singletons = ds[2];
         double sum = 0, mx = 0; int cnt = 0;
         for (double v : imb) if (!Double.isNaN(v)) { sum += v; mx = Math.max(mx, v); cnt++; }
         long ms = (System.nanoTime() - t0) / 1_000_000;
         return new InputProfile(n, k, m, inc, poly, cnt == 0 ? 0 : sum / cnt, mx,
                                 w, distinct, singletons, shift, ms);
+    }
+
+    /**
+     * Counts the kept side hashes {@code buffers[g][0, used[g])}: returns {N, D, N1}.
+     *
+     * <p>The kept hashes are uniform on the 64-bit values whose top {@code shift} bits are
+     * zero, so one counting scatter on the next few bits leaves about eight keys per
+     * bucket, and equal keys always share a bucket. Each bucket is then sorted on its own
+     * (insertion sort, or the library sort for the rare large bucket holding a frequent
+     * side). This avoids a general sort of all keys, whose first call runs interpreted and
+     * dominated the profile on small inputs.
+     */
+    static long[] countSides(long[][] buffers, int[] used, int shift) {
+        long total = 0;
+        for (int u : used) total += u;
+        final int w = (int) Math.min(total, Integer.MAX_VALUE - 8);
+        int bits = 1;
+        while (bits < 28 && (8L << bits) < w) bits++;
+        final int nb = 1 << bits, down = 64 - bits;
+        int[] start = new int[nb + 1];
+        int seen = 0;
+        for (int g = 0; g < buffers.length && seen < w; g++) {
+            long[] buf = buffers[g];
+            int c = Math.min(used[g], w - seen);
+            for (int i = 0; i < c; i++) start[(int) ((buf[i] << shift) >>> down) + 1]++;
+            seen += c;
+        }
+        for (int q = 0; q < nb; q++) start[q + 1] += start[q];
+        int[] next = Arrays.copyOf(start, nb);
+        long[] keys = new long[w];
+        seen = 0;
+        for (int g = 0; g < buffers.length; g++) {
+            long[] buf = buffers[g];
+            int c = Math.min(used[g], w - seen);
+            for (int i = 0; i < c; i++) {
+                long x = buf[i];
+                keys[next[(int) ((x << shift) >>> down)]++] = x;
+            }
+            seen += c;
+            buffers[g] = null;
+        }
+        long distinct = 0, singletons = 0;
+        for (int q = 0; q < nb; q++) {
+            int lo = start[q], hi = start[q + 1];
+            if (hi - lo <= 16) {
+                for (int i = lo + 1; i < hi; i++) {
+                    long x = keys[i];
+                    int j = i - 1;
+                    while (j >= lo && keys[j] > x) { keys[j + 1] = keys[j]; j--; }
+                    keys[j + 1] = x;
+                }
+            } else {
+                Arrays.sort(keys, lo, hi);
+            }
+            int i = lo;
+            while (i < hi) {
+                int j = i + 1;
+                while (j < hi && keys[j] == keys[i]) j++;
+                distinct++;
+                if (j - i == 1) singletons++;
+                i = j;
+            }
+        }
+        return new long[] {w, distinct, singletons};
     }
 
     /** Sackin index scaled to [0,1] between the balanced minimum and the caterpillar maximum. */
