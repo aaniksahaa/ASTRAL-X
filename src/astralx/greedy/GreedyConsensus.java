@@ -143,6 +143,18 @@ public final class GreedyConsensus {
         // ── Part II: polytomy resolution (Step A + Step B) in parallel ────
         long t2 = System.nanoTime();
         PolytomyPool   pool      = PolytomyPool.build(snapshots, numTaxa, /*explicitLimit=*/0);
+        // Size of the resolution work, logged before it runs (it can dominate an S3 run
+        // when the consensus is poorly resolved): d = groups per task.
+        long sumD = 0, sumD2 = 0, sumD3 = 0;
+        int maxD = 0;
+        for (PolytomyTask t : pool.tasks) {
+            long d = t.numGroups;
+            sumD += d; sumD2 += d * d; sumD3 += d * d * d;
+            if (d > maxD) maxD = (int) d;
+        }
+        Logging.info("[autoconf] consensus tasks=%d sumD=%d sumD2=%d sumD3=%d maxD=%d sizeLimit=%d "
+                + "accepted=%d n=%d k=%d buildMs=%d",
+            pool.tasks.size(), sumD, sumD2, sumD3, maxD, pool.sizeLimit, accepted, numTaxa, k, buildMs);
         EmissionBuffer emissions = new EmissionBuffer();
         PolytomyResolver.runAllParallel(
             pool.tasks, geneTrees, sim, emissions, numTaxa, /*baseSeed=*/692L);

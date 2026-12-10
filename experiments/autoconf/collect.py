@@ -132,7 +132,8 @@ def parse_log(path):
             if "[autoconf]" in line:
                 m = re.search(r"\[autoconf\] (\w+) (.*)", line)
                 if m:
-                    pre = {"input": "in_", "work": "work_", "hardware": "hw_"}.get(m.group(1))
+                    pre = {"input": "in_", "work": "work_", "hardware": "hw_",
+                           "consensus": "cons_"}.get(m.group(1))
                     if pre:
                         if pre == "work_":
                             pre = fs + pre
@@ -151,9 +152,10 @@ def parse_log(path):
             m = re.search(r"prefix mode : (\w+).*maxLeafCount=(\d+), shared/block=([\d.]+) KB", line)
             if m and not fs:
                 r["ps_mode"] = m.group(1); r["ps_shared_kb"] = float(m.group(3))
-            m = re.search(r"▶\s+Phase (\w+)", line)
+            m = re.search(r"▶\s+Phase ([\w.]+)", line)
             if m:
-                phase = "p" + m.group(1).lower()
+                # "Phase 3.5" -> p3_5 (it used to be folded into p3)
+                phase = "p" + m.group(1).lower().replace(".", "_")
                 continue
             m = re.search(r"✓\s+(\d+) ms", line)
             if m and phase:
@@ -187,6 +189,12 @@ def parse_log(path):
             m = re.search(r"Cross-tree transitions.*\+(\d+) splits \((\d+) total\)", line)
             if m:
                 r["cross_splits"] = int(m.group(1))
+            m = re.search(r"Greedy consensus polytomy phase: .*= (\d+) unique \((\d+) ms\)", line)
+            if m:
+                r["cons_emissions"] = int(m.group(1)); r["cons_resolve_ms"] = int(m.group(2))
+            m = re.search(r"Consensus emission → X: (\d+) already in X \(tier-1\), (\d+) synthesized", line)
+            if m:
+                r["cons_tier1"] = int(m.group(1)); r["cons_tier2"] = int(m.group(2))
             m = re.search(r"\] Total time: (\d+) ms", line)
             if m:
                 r["total_ms"] = int(m.group(1))
