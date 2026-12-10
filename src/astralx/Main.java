@@ -121,6 +121,27 @@ public class Main {
                     astralx.autoconf.InputProfile.compute(trees, trees.size(), registry.size());
                 cfg.setInputProfile(inputProfile);
                 Logging.info("[autoconf] input %s", inputProfile.toLogLine());
+
+                if (cfg.isRecommend()) {
+                    // --recommend: decide the search space as auto mode would, then
+                    // build a search space (S1, or with --deep the chosen mode) through
+                    // the normal pipeline and stop at the entry of Phase 6, where the
+                    // exact work counts are reported (see the Phase 6 block below).
+                    astralx.autoconf.SearchSpaceSelector.Decision d =
+                        astralx.autoconf.SearchSpaceSelector.choose(
+                            inputProfile, hardware, cfg.getMaxSearchSpaceTimeFactor());
+                    cfg.setRecommendSearchDecision(d);
+                    CliPresets.applySearchSpace(cfg.isRecommendDeep() ? d.chosen : "S1", cfg);
+                } else if (cfg.isSearchSpaceAuto()) {
+                    // --search-space auto: apply the preset the input and machine call for.
+                    astralx.autoconf.SearchSpaceSelector.Decision d =
+                        astralx.autoconf.SearchSpaceSelector.choose(
+                            inputProfile, hardware, cfg.getMaxSearchSpaceTimeFactor());
+                    CliPresets.applySearchSpace(d.chosen, cfg);
+                    cfg.setSearchSpaceAuto(true);   // keep: the choice was automatic
+                    cfg.setSearchSpaceDecision(d.chosen + " (auto, " + d.situation + ")");
+                    Logging.info("Search space (auto): %s", d.summary());
+                }
             }
 
             if (cfg.isVerifyParse()) {
@@ -431,6 +452,21 @@ public class Main {
             Logging.debug("Pre-Phase-6 GC hint: heap %d MB → %d MB (freed %d MB)",
                 gcHeapBefore / 1_000_000, gcHeapAfter / 1_000_000,
                 (gcHeapBefore - gcHeapAfter) / 1_000_000);
+
+            // ── --recommend stops here: exact work of the built search space ──
+            if (cfg.isRecommend()) {
+                java.util.List<astralx.dp.BipartitionSplit> splits =
+                    astralx.weight.WeightTable.collectSplits(dpTable);
+                astralx.autoconf.WeightWorkProfile work = astralx.autoconf.WeightWorkProfile.compute(
+                    splits, partTable, clusterTable, weightClusterTrees, originalTrees, registry.size());
+                Logging.info("[autoconf] work %s", work.toLogLine());
+                boolean gpuW = (cfg.getComputeMode() == Config.ComputeMode.GPU)
+                               && GPUWeightCalculator.tryLoad();
+                astralx.autoconf.Recommender.report(cfg, hardware, cfg.getInputProfile(),
+                    cfg.getRecommendSearchDecision(), work, gpuW,
+                    astralx.weight.WeightTable.selectMethod(work, gpuW, cfg));
+                return;
+            }
 
             // ── Phase 6: Weight calculation ───────────────────────────────────
             boolean gpuWeight = (cfg.getComputeMode() == Config.ComputeMode.GPU)

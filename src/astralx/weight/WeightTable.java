@@ -105,31 +105,7 @@ public class WeightTable {
         this.useInt128 = (mode == Mode.INT128);
         logAccumulationDecision(n, numGenes, mode);
 
-        // Collect all unique splits from DPTable into an indexed list.  Optionally
-        // prune splits whose parent cluster is unreachable from the DP root — the
-        // top-down inference DP never scores those, so skipping them is
-        // result-preserving (see DPTable.reachableClusters).
-        List<BipartitionSplit> splitList = new ArrayList<>();
-        if (Config.getInstance().isPruneUnreachableSplits()) {
-            Set<ClusterHash> reachable = dpTable.reachableClusters();
-            int totalClusters = 0, keptClusters = 0, totalSplits = 0;
-            for (var entry : dpTable.entries()) {
-                totalClusters++;
-                int sz = entry.getValue().size();
-                totalSplits += sz;
-                if (reachable.contains(entry.getKey())) {
-                    splitList.addAll(entry.getValue());
-                    keptClusters++;
-                }
-            }
-            int kept = splitList.size();
-            Logging.info("DP reachability prune: clusters %d/%d reachable (%.1f%%), "
-                + "splits %d/%d need to be scored (%.1f%%) — %d unreachable splits skipped",
-                keptClusters, totalClusters, 100.0 * keptClusters / Math.max(1, totalClusters),
-                kept, totalSplits, 100.0 * kept / Math.max(1, totalSplits), totalSplits - kept);
-        } else {
-            for (var entry : dpTable.entries()) splitList.addAll(entry.getValue());
-        }
+        List<BipartitionSplit> splitList = collectSplits(dpTable);
         int numSplits = splitList.size();
 
         // Nothing below is meaningful for an empty launch, and the native auto-
@@ -347,11 +323,42 @@ public class WeightTable {
     }
 
     /**
+     * All unique splits of the DP table that the weight phase scores, as an
+     * indexed list.  Optionally prunes splits whose parent cluster is unreachable
+     * from the DP root: the top-down inference DP never scores those, so skipping
+     * them is result-preserving (see DPTable.reachableClusters).
+     */
+    public static List<BipartitionSplit> collectSplits(DPTable dpTable) {
+        List<BipartitionSplit> splitList = new ArrayList<>();
+        if (Config.getInstance().isPruneUnreachableSplits()) {
+            Set<ClusterHash> reachable = dpTable.reachableClusters();
+            int totalClusters = 0, keptClusters = 0, totalSplits = 0;
+            for (var entry : dpTable.entries()) {
+                totalClusters++;
+                int sz = entry.getValue().size();
+                totalSplits += sz;
+                if (reachable.contains(entry.getKey())) {
+                    splitList.addAll(entry.getValue());
+                    keptClusters++;
+                }
+            }
+            int kept = splitList.size();
+            Logging.info("DP reachability prune: clusters %d/%d reachable (%.1f%%), "
+                + "splits %d/%d need to be scored (%.1f%%) — %d unreachable splits skipped",
+                keptClusters, totalClusters, 100.0 * keptClusters / Math.max(1, totalClusters),
+                kept, totalSplits, 100.0 * kept / Math.max(1, totalSplits), totalSplits - kept);
+        } else {
+            for (var entry : dpTable.entries()) splitList.addAll(entry.getValue());
+        }
+        return splitList;
+    }
+
+    /**
      * Choose the intersection method for this weight problem (auto mode): the
      * fastest predicted method whose resident data fit in the free device and
      * host memory measured now.
      */
-    private static astralx.autoconf.MethodSelector.Decision selectMethod(
+    public static astralx.autoconf.MethodSelector.Decision selectMethod(
             astralx.autoconf.WeightWorkProfile work, boolean useGPU, Config cfg) {
         astralx.autoconf.HardwareProfile hw = cfg.getHardwareProfile();
         long vramFree = 0;

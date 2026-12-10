@@ -28,4 +28,26 @@ final class ModelCoefficients {
     static final double[] CPU_C0      = { 300, 300, 300, 300 };
     static final double[] CPU_CSETUP  = { 0, 0, 0, 0 };
     static final double[] CPU_CKERNEL = { 2.0e-6, 2.0e-6, 4.0e-7, 1.5e-7 };
+
+    // ── Search space ──────────────────────────────────────────────────────
+    // Saturation: below these, S1/S2/S3 returned the same tree in the benchmarks.
+    static final double U_SATURATED = 0.05;        // unseen-cluster mass N1/N
+    static final double MISSING_SATURATED = 0.05;  // missing-data fraction
+    // Strong undersampling: S3 (expanded) preferred over S2 when affordable.
+    static final double U_HIGH = 0.30;
+    static final double MISSING_HIGH = 0.20;
+    static final double K_OVER_N_LOW = 0.10;       // genes per taxon
+    static final double POLYTOMOUS_TREES_HIGH = 0.50;
+
+    // Host memory of the tree-local search space (bytes): B0 + BM * M, M = sum_i |L_i|.
+    static final double S1_MEM_B0 = 600e6;
+    static final double S1_MEM_BM = 1200;
+    // Extra host memory of S2/S3 per taxon pair (bytes): the similarity matrix
+    // (+ completion's nearest-neighbour rows, + the UPGMA triangle).
+    static final double S2_PAIR_BYTES_UNPACKED = 36;   // n <= 46,340: four n x n doubles + UPGMA
+    static final double S2_PAIR_BYTES_PACKED = 12;     // larger n: packed triangles
+    static final double S2_PAIR_BYTES_COMPLETION = 4;  // int n x n nearest-neighbour rows
+    // Rough time of S2 and S3 relative to S1 (for reports and --auto-time-factor).
+    static final double S2_TIME_RATIO_A = 1.5, S2_TIME_RATIO_B = 8.0;   // ratio = A + B*u
+    static final double S3_OVER_S2 = 1.2;
 }

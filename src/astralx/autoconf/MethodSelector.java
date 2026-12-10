@@ -65,11 +65,26 @@ public final class MethodSelector {
                 String mem = e.onGpu
                     ? String.format(Locale.ROOT, "VRAM %s", fmtBytes(e.deviceBytes))
                     : (e.hostBytes > 0 ? "host " + fmtBytes(e.hostBytes) : "");
-                out.add(String.format(Locale.ROOT, "%s %-24s %10s  %-14s %s",
+                out.add(String.format(Locale.ROOT, "%s %-28s %10s  %-14s %s",
                     e == chosen ? "*" : " ", e.code() + " " + CostModel.NAME[e.method],
-                    fmtMs(e.ms), mem, e.note));
+                    fmtMs(e.ms), mem, e.note).stripTrailing());
             }
             return out;
+        }
+
+        /** The confidence with the comparison behind it, in words. */
+        public String marginText() {
+            if (Double.isInfinite(margin)) return confidence + "; the only feasible method";
+            if (margin >= 1.0) {
+                return String.format(Locale.ROOT, "%s; next best %s is %.1fx slower", confidence,
+                    ranked.length > 1 ? ranked[1].code() : "-", margin);
+            }
+            // Prefix sums kept within the tie band although another method is predicted faster.
+            CostModel.Estimate faster = null;
+            for (CostModel.Estimate e : ranked) if (e != chosen && e.feasible && e.ms < chosen.ms) { faster = e; break; }
+            return String.format(Locale.ROOT, "%s; %s predicted %.0f%% faster, within the tie band "
+                + "where prefix sums are kept for robustness to tree shape", confidence,
+                faster == null ? "-" : faster.code(), 100 * (1 / margin - 1));
         }
     }
 

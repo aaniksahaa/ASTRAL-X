@@ -72,6 +72,34 @@ public final class WeightWorkProfile {
 
     public long millis;
 
+    /**
+     * A copy with the candidate set scaled by {@code r} (|Y|, the candidate-side
+     * work and the clusters referenced), the gene-tree side unchanged: a rough
+     * stand-in for a broader search space that has not been built.
+     */
+    public WeightWorkProfile scaled(double r) {
+        WeightWorkProfile w = new WeightWorkProfile();
+        w.n = n; w.W = W; w.k = k; w.numGpuTrees = numGpuTrees;
+        w.splits = Math.round(splits * r);
+        w.multiRangeSplitSides = Math.round(multiRangeSplitSides * r);
+        w.uniqueBinary = uniqueBinary; w.uniquePoly = uniquePoly;
+        w.uniqueBinaryIncomplete = uniqueBinaryIncomplete;
+        w.workTrees = workTrees; w.workTreeLeaves = workTreeLeaves;
+        w.workTreeBlockSteps = workTreeBlockSteps; w.uniqueBlockSteps = uniqueBlockSteps;
+        w.treeTokens = treeTokens; w.incompleteTrees = incompleteTrees;
+        w.distinctSplitClusters = Math.round(distinctSplitClusters * Math.sqrt(r));
+        w.maxLeafCount = maxLeafCount;
+        w.ssWorkSum = ssWorkSum * r; w.ssWarpMaxSum = ssWarpMaxSum * r;
+        w.psWorkPerSplit = psWorkPerSplit; w.twWorkPerSplit = twWorkPerSplit;
+        w.bsWorkPerSplit = bsWorkPerSplit;
+        w.memOrderings = memOrderings; w.memSsParts = memSsParts; w.memPsCsr = memPsCsr;
+        long clusterBits = (w.distinctSplitClusters + 1) * (long) W * Long.BYTES;
+        w.memBitsetHostClusterBits = clusterBits;
+        w.memTwResident = memTwResident - memBitsetHostClusterBits + clusterBits;
+        w.memBsResident = memBsResident - memBitsetHostClusterBits + clusterBits;
+        return w;
+    }
+
     public static WeightWorkProfile compute(List<BipartitionSplit> splitList,
                                             PartitionTable partTable,
                                             ClusterTable clusterTable,

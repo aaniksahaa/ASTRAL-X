@@ -332,6 +332,9 @@ public class Config {
     public void setSearchSpaceDecision(String s)       { this.searchSpaceDecision = s; }
     public String getMethodDecision()                  { return methodDecision; }
     public void setMethodDecision(String s)            { this.methodDecision = s; }
+    private astralx.autoconf.SearchSpaceSelector.Decision recommendSearchDecision;
+    public astralx.autoconf.SearchSpaceSelector.Decision getRecommendSearchDecision() { return recommendSearchDecision; }
+    public void setRecommendSearchDecision(astralx.autoconf.SearchSpaceSelector.Decision d) { this.recommendSearchDecision = d; }
 
     public LargeScoreType getLargeScoreType()        { return largeScoreType; }
     public void setLargeScoreType(LargeScoreType t)  { this.largeScoreType = t; }
