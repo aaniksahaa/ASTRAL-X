@@ -122,8 +122,8 @@ their CPU fallback. Fastest wins; within 10% of the fastest, prefix sums is kept
   used S3 + I3. Expect S3 to cost far more than 1.1x S2 here: the greedy
   consensus of few gene trees has large polytomies, and S3 resolves them (log:
   `[autoconf] consensus ... maxD=`, then `Greedy consensus polytomy phase`).
-  On archaea (12,477 taxa, 52 genes) S3 took 11x the S2 time for +1.1% quartet
-  score. If the user has a time budget, say so and offer S2, or measure with
+  On angiosperms S3 took 2.1x and on archaea (12,477 taxa, 52 genes) 11x the
+  S2 time, for +0.8% and +1.1% quartet score. If the user has a time budget, say so and offer S2, or measure with
   `--recommend --deep`.
 - **Very large, saturated inputs** (e.g. 25,000-75,000 taxa with 1,000 genes,
   u ~ 0.007): S1. In the paper's sweep S2 changed the RF rate by at most 0.0003

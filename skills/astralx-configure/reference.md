@@ -105,7 +105,10 @@ S3 vs S2: S3 raised the quartet score on 67 of 175 inputs, lowered it on none
 kept for the reported score), median 1.12x the time, max 1.86x. Biological
 exception: archaea GTDB r220 (12,477 taxa, 52 gene trees, RTX 3070, automatic
 method): S1 117 s, S2 149 s, S3 1,661 s (11x S2: consensus polytomy resolution
-567 s, cross-tree transitions 886 s vs 20 s), quartet score +1.1% over S2. In the paper's
+567 s, cross-tree transitions 886 s vs 20 s), quartet score +1.1% over S2.
+Angiosperms (9,524 taxa, 353 genes, same machine and method choice, I3): S1
+154 s, S2 980 s, S3 2,077 s (2.1x S2; the consensus had a polytomy of 4,599
+groups, resolved in 438 s; cross-tree transitions 892 s vs 501 s), +0.83%. In the paper's
 scale sweep (23 conditions, up to 75,000 taxa) S3 took 0.97-1.16x the time and
 0.91-1.18x the memory of S2.
 
