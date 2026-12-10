@@ -120,22 +120,37 @@ def parse_log(path):
     if not os.path.isfile(path):
         return r
     phase = None
-    kernel = 0
-    nkernel = 0
+    kernel = {"": 0, "fs_": 0}
+    nkernel = {"": 0, "fs_": 0}
     with open(path, errors="replace") as f:
         for raw in f:
             line = ANSI.sub("", raw).rstrip("\n")
+            # Phase 8 (final scoring) runs a second, much smaller weight
+            # computation; its fields get the fs_ prefix so they never
+            # overwrite the Phase-6 ones the models are fitted on.
+            fs = "fs_" if phase == "p8" else ""
             if "[autoconf]" in line:
                 m = re.search(r"\[autoconf\] (\w+) (.*)", line)
                 if m:
                     pre = {"input": "in_", "work": "work_", "hardware": "hw_"}.get(m.group(1))
                     if pre:
+                        if pre == "work_":
+                            pre = fs + pre
                         for k, v in KV.findall(m.group(2)):
                             r[pre + k] = v.strip('"')
                     elif m.group(1).startswith("method"):
                         for k, v in KV.findall(line.split("[autoconf]")[1]):
-                            r["sel_" + k] = v
+                            r[fs + "sel_" + k] = v
                 continue
+            m = re.search(r"Search space \(auto\): (S\d)", line)
+            if m:
+                r["auto_S"] = m.group(1)
+            m = re.search(r"Intersection method \(auto\): (I\d)", line)
+            if m:
+                r[fs + "auto_I"] = m.group(1)
+            m = re.search(r"prefix mode : (\w+).*maxLeafCount=(\d+), shared/block=([\d.]+) KB", line)
+            if m and not fs:
+                r["ps_mode"] = m.group(1); r["ps_shared_kb"] = float(m.group(3))
             m = re.search(r"▶\s+Phase (\w+)", line)
             if m:
                 phase = "p" + m.group(1).lower()
@@ -152,13 +167,14 @@ def parse_log(path):
                 r[phase + "_vram"] = int(m.group(1))
             m = re.search(r"kernel returned in (\d+) ms", line)
             if m:
-                kernel += int(m.group(1)); nkernel += 1
+                kernel[fs] += int(m.group(1)); nkernel[fs] += 1
             m = re.search(r"Weight table: (\d+) splits scored \[(\w+)\].* in (\d+) ms", line)
             if m:
-                r["wt_splits"] = int(m.group(1)); r["wt_acc"] = m.group(2); r["wt_ms"] = int(m.group(3))
+                r[fs + "wt_splits"] = int(m.group(1)); r[fs + "wt_acc"] = m.group(2)
+                r[fs + "wt_ms"] = int(m.group(3))
             m = re.search(r"Weight table: (GPU|CPU) path \(([^)]*)\)", line)
             if m:
-                r["wt_path"] = m.group(1) + ":" + m.group(2)
+                r[fs + "wt_path"] = m.group(1) + ":" + m.group(2)
             m = re.search(r"Cluster extraction: (\d+) candidates -> (\d+) unique clusters", line)
             if m:
                 r["clusters"] = int(m.group(2))
@@ -181,8 +197,9 @@ def parse_log(path):
                 r["failure"] = "OutOfMemoryError"
             if re.search(r"CUDA error|cudaError|out of memory", line, re.I) and "failure" not in r:
                 r["failure"] = line.strip()[:120]
-    if nkernel:
-        r["kernel_ms"] = kernel; r["kernel_calls"] = nkernel
+    for fs in ("", "fs_"):
+        if nkernel[fs]:
+            r[fs + "kernel_ms"] = kernel[fs]; r[fs + "kernel_calls"] = nkernel[fs]
     return r
 
 
