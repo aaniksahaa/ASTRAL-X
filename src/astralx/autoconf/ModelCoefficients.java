@@ -13,6 +13,9 @@ package astralx.autoconf;
  * <pre>
  *   a + b * |Y| + r[m] * units(m)        (GPU; units / threads on the CPU)
  * </pre>
+ * Prefix-sum units on the GPU are multiplied by a slowdown g(L) that depends on
+ * the largest gene tree (L leaves), interpolated in log L between the knots
+ * psL/psG measured per device class.
  * with the work units of {@link CostModel#kernelUnits}.  Indices: 0 = I1
  * smaller-side, 1 = I2 prefix sums, 2 = I3 postorder propagation, 3 = I4 bitwise.
  */
@@ -24,24 +27,28 @@ final class ModelCoefficients {
         final String match;          // substring of the CUDA device name; "CPU" for the CPU path
         final double a, b;           // method-independent part: a + b*|Y| (ms)
         final double[] r;            // ms per work unit, per method
-        final double gamma;          // prefix-sum occupancy exponent
-        final double globalPenalty;  // prefix-sum slowdown when the prefix rows spill to global memory
-        Device(String match, double a, double b, double[] r, double gamma, double globalPenalty) {
-            this.match = match; this.a = a; this.b = b; this.r = r;
-            this.gamma = gamma; this.globalPenalty = globalPenalty;
+        final double[] psL;          // prefix sums: largest gene-tree size at the knots (leaves)
+        final double[] psG;          // prefix sums: measured slowdown per block step at the knots
+        Device(String match, double a, double b, double[] r, double[] psL, double[] psG) {
+            this.match = match; this.a = a; this.b = b; this.r = r; this.psL = psL; this.psG = psG;
         }
     }
 
+    /** Gene-tree sizes at which the prefix-sum slowdown is tabulated (leaves). */
+    static final double[] PS_L = { 1024, 2048, 3072, 5120, 7680, 10240, 15360, 20480 };
+
     /** Used until CPU runs have been fitted. */
     static final Device CPU_PROVISIONAL = new Device("CPU", 300.0, 1.0e-3,
-        new double[] { 2.0e-6, 2.0e-6, 4.0e-7, 1.5e-7 }, 0, 1);
+        new double[] { 2.0e-6, 2.0e-6, 4.0e-7, 1.5e-7 }, PS_L, new double[] { 1, 1, 1, 1, 1, 1, 1, 1 });
 
     // BEGIN GENERATED (fit_models.py)
     static final String SOURCE = "fit of 2026-12-11: 530 runs on RTX 4090 (rp, bk3) and RTX 3070 (bk1); CPU provisional";
     /** GPU classes with measured constants; the first is the reference for unknown devices. */
     static final Device[] GPU_DEVICES = {
-        new Device("4090", 128.0, 1.129e-3, new double[] { 3.152e-9, 1.262e-6, 6.392e-9, 3.472e-9 }, 0.71, 3.0),
-        new Device("3070", 114.0, 1.0e-3, new double[] { 1.677e-8, 7.184e-6, 1.942e-8, 1.331e-8 }, 0.71, 3.0),
+        new Device("4090", 128.0, 1.129e-3, new double[] { 3.152e-9, 1.262e-6, 6.392e-9, 3.472e-9 },
+            PS_L, new double[] { 1, 1.45, 3.55, 4.9, 3.15, 3.46, 3.46, 3.46 }),
+        new Device("3070", 114.0, 1.0e-3, new double[] { 1.677e-8, 7.184e-6, 1.942e-8, 1.331e-8 },
+            PS_L, new double[] { 1, 1.45, 3.55, 4.9, 3.15, 3.46, 3.46, 3.46 }),
     };
     /** CPU path (all methods; I1 and I2 share the smaller-side code): units per thread. */
     static final Device CPU = CPU_PROVISIONAL;

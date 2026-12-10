@@ -95,12 +95,25 @@ public final class CostModel {
         return (int) Math.max(1, Math.min(maxThreadsPerSm(cc) / WB_BLOCK, smemPerSmKB(cc) * 1024L / per));
     }
 
-    /** Slowdown of the prefix-sum kernel from reduced occupancy (1 at full occupancy). */
+    /**
+     * Slowdown per block step of the prefix-sum kernel for gene trees of up to
+     * maxLeaf leaves, measured on the benchmark (1 for trees of up to ~1,000
+     * leaves).  It reflects fewer resident blocks per multiprocessor, longer
+     * per-thread chunks and, above the per-block shared-memory limit, prefix rows
+     * in global memory.  Devices with more shared memory per multiprocessor than
+     * the measured ones (100 KB) reach each regime at proportionally larger trees.
+     */
     static double prefixPenalty(int maxLeaf, int cc, ModelCoefficients.Device dev) {
-        int b = prefixBlocksPerSm(maxLeaf, cc);
-        if (b == 0) return dev.globalPenalty;
-        int full = maxThreadsPerSm(cc) / WB_BLOCK;
-        return Math.pow((double) full / b, dev.gamma);
+        double l = maxLeaf * (100.0 / smemPerSmKB(cc));
+        double[] x = dev.psL, g = dev.psG;
+        if (l <= x[0]) return g[0];
+        for (int i = 1; i < x.length; i++) {
+            if (l <= x[i]) {
+                double t = Math.log(l / x[i - 1]) / Math.log(x[i] / x[i - 1]);
+                return Math.exp((1 - t) * Math.log(g[i - 1]) + t * Math.log(g[i]));
+            }
+        }
+        return g[g.length - 1];
     }
 
     /**

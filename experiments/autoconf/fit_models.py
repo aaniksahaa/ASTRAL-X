@@ -57,7 +57,7 @@ def max_threads_sm(cc):
 
 
 def ps_blocks(max_leaf, cc, acc_bytes=8):
-    """Resident prefix-sum blocks per SM; 0 = global-memory (large-L) mode."""
+    """Resident prefix-sum blocks per SM; 0 = global-memory (large-L) mode (for notes)."""
     dyn = (2 * (max_leaf + 1) + 2 * WB_BLOCK) * 4
     stat = WB_BLOCK * acc_bytes
     if dyn + stat > smem_optin(cc):
@@ -66,11 +66,16 @@ def ps_blocks(max_leaf, cc, acc_bytes=8):
     return max(1, min(max_threads_sm(cc) // WB_BLOCK, smem_per_sm(cc) // per))
 
 
-def ps_penalty(blocks, cc, gamma, glob_pen):
-    if blocks == 0:
-        return glob_pen
-    full = max_threads_sm(cc) // WB_BLOCK
-    return (full / blocks) ** gamma
+# Prefix sums: slowdown per block step as a function of the largest gene tree,
+# tabulated at these sizes (leaves) and interpolated in log L, as in CostModel.java.
+PS_L = np.array([1024, 2048, 3072, 5120, 7680, 10240, 15360, 20480], float)
+
+
+def ps_slowdown(max_leaf, cc, ps_g):
+    l = np.asarray(max_leaf, float) * (100 * 1024 / np.array([smem_per_sm(c) for c in np.atleast_1d(cc)]))
+    lg = np.log(np.asarray(ps_g, float))
+    out = np.interp(np.log(np.clip(l, PS_L[0], PS_L[-1])), np.log(PS_L), lg)
+    return np.exp(out)
 
 
 # ── data ──────────────────────────────────────────────────────────────────────
@@ -98,71 +103,79 @@ def load(paths):
     return d
 
 
-def units(d, gamma=0.68, glob_pen=3.0):
-    """Kernel operation counts per row for each method (columns u_I1..u_I4)."""
+def units(d, ps_g=None):
+    """Kernel operation counts per row for each method (columns I1..I4)."""
+    ps_g = np.ones(len(PS_L)) if ps_g is None else ps_g
     y = d["work_Y"].astype(float)
     steps = (d["work_workTreeBlockSteps"] + d["work_uniqueBlockSteps"]).astype(float)
-    blocks = [ps_blocks(int(L), cc) if L == L else 6 for L, cc in zip(d["work_maxLeaf"], d["cc"])]
-    pen = np.array([ps_penalty(b, cc, gamma, glob_pen) for b, cc in zip(blocks, d["cc"])])
+    L = d["work_maxLeaf"].fillna(0).to_numpy(float)
+    pen = ps_slowdown(L, d["cc"].to_numpy(float), ps_g)
     thr = d["threads"].clip(lower=1).astype(float)
     u = pd.DataFrame(index=d.index)
     u["I1"] = np.where(d["gpu"], d["work_ssWarpMax"], d["work_ssWork"] / thr)
     u["I2"] = np.where(d["gpu"], y * steps * pen, d["work_ssWork"] / thr)
     u["I3"] = np.where(d["gpu"], 1.0, 1.0 / thr) * y * d["work_twWorkPerSplit"]
     u["I4"] = np.where(d["gpu"], 1.0, 1.0 / thr) * y * d["work_bsWorkPerSplit"]
-    u["blocks"] = blocks
     return u
 
 
 # ── fit ───────────────────────────────────────────────────────────────────────
-def fit_device(d, fit_occupancy):
-    """Joint log-space fit of a, b, r_I1..r_I4 (and gamma, global penalty) on one device."""
+def fit_device(d, fit_occupancy, smooth=0.5):
+    """Joint log-space fit of a, b, r_I1..r_I4 and the prefix-sum slowdown curve on one device.
+
+    The curve has one free value per knot above the first (g = 1 at 1,024 leaves); a
+    first-difference penalty keeps knots without nearby data at their neighbours' level.
+    It is fitted only when the device has prefix-sum runs with gene trees above 1,500
+    leaves; otherwise g = 1 and the caller may substitute another device's curve.
+    """
     d = d[(d["exit"] == 0) & d["wt_ms"].notna() & d["work_Y"].notna()].copy()
     meth = d["I"].map({m: i for i, m in enumerate(METHODS)}).to_numpy()
     y = d["work_Y"].to_numpy(float)
     t = d["wt_ms"].to_numpy(float).clip(min=1.0)
-    has_large = fit_occupancy and d["gpu"].all() and (d["work_maxLeaf"] > 4000).any()
+    fit_curve = bool(fit_occupancy and d["gpu"].all()
+                     and ((d["I"] == "I2") & (d["work_maxLeaf"] > 1500)).any())
+    nk = len(PS_L) - 1
 
-    def predict(p, dd=None, mm=None, yy=None):
-        dd = d if dd is None else dd
-        mm = meth if mm is None else mm
-        yy = y if yy is None else yy
+    def curve(p):
+        return np.concatenate([[1.0], np.exp(p[6:6 + nk])]) if fit_curve else np.ones(len(PS_L))
+
+    def predict(p):
         a, b = math.exp(p[0]), math.exp(p[1])
         r = np.exp(p[2:6])
-        gamma = p[6] if has_large else 0.68
-        gpen = math.exp(p[7]) if has_large else 3.0
-        u = units(dd, gamma, gpen)[METHODS].to_numpy(float)
-        return a + b * yy + r[mm] * u[np.arange(len(mm)), mm]
+        u = units(d, curve(p))[METHODS].to_numpy(float)
+        return a + b * y + r[meth] * u[np.arange(len(meth)), meth]
 
     def resid(p):
-        return np.log(predict(p)) - np.log(t)
+        res = np.log(predict(p)) - np.log(t)
+        if fit_curve:
+            lg = np.concatenate([[0.0], p[6:6 + nk]])
+            res = np.concatenate([res, smooth * np.diff(lg)])
+        return res
 
-    # start: per-method median rates
     u0 = units(d)[METHODS].to_numpy(float)[np.arange(len(meth)), meth]
     r0 = [np.median(t[meth == i] / np.maximum(u0[meth == i], 1)) if (meth == i).any() else 1e-9
           for i in range(4)]
     p0 = [math.log(100.0), math.log(1e-3)] + [math.log(max(v, 1e-15)) for v in r0]
     lo = [-10, -30] + [-60] * 4
     hi = [12, 5] + [5] * 4
-    if has_large:
-        p0 += [0.68, math.log(3.0)]
-        lo += [0.0, 0.0]
-        hi += [1.5, math.log(50)]
+    if fit_curve:
+        p0 += [0.0] * nk
+        lo += [-1.0] * nk
+        hi += [math.log(50)] * nk
     res = least_squares(resid, p0, bounds=(lo, hi), loss="soft_l1", f_scale=0.3)
     p = res.x
+    nrun = len(d)
     fit = {"a": math.exp(p[0]), "b": math.exp(p[1]),
            "r": dict(zip(METHODS, np.exp(p[2:6]))),
-           "gamma": p[6] if has_large else 0.68,
-           "global_penalty": math.exp(p[7]) if has_large else 3.0,
-           "n": len(d),
-           "rmse_log": float(np.sqrt(np.mean(resid(p) ** 2))),
+           "ps_g": curve(p), "ps_fitted": fit_curve,
+           "n": nrun,
+           "rmse_log": float(np.sqrt(np.mean(resid(p)[:nrun] ** 2))),
            "methods_seen": sorted(set(d["I"]))}
-    fit["predict"] = lambda dd: _predict_all(fit, dd)
     return fit
 
 
 def _predict_all(fit, dd):
-    u = units(dd, fit["gamma"], fit["global_penalty"])
+    u = units(dd, fit["ps_g"])
     out = pd.DataFrame(index=dd.index)
     base = fit["a"] + fit["b"] * dd["work_Y"].astype(float)
     for m in METHODS:
@@ -247,15 +260,16 @@ def java_block(fits, source, cpu_fit=None):
         f = fits[dev]
         match = re.sub(r"^(RTX|GTX|GeForce|Tesla)\s+", "", dev).split()[0] if dev else dev
         out.append(f'        // {dev}: {f["n"]} runs, log-RMSE {f["rmse_log"]:.3f}')
-        out.append(f'        new Device("{match}", {f["a"]:.4g}, {f["b"]:.4e}, {arr([f["r"][m] for m in METHODS])}, '
-                   f'{f["gamma"]:.3f}, {f["global_penalty"]:.3f}),')
+        g = "new double[] { " + ", ".join(f"{x:.3g}" for x in f["ps_g"]) + " }"
+        out.append(f'        new Device("{match}", {f["a"]:.4g}, {f["b"]:.4e}, {arr([f["r"][m] for m in METHODS])},')
+        out.append(f'            PS_L, {g}),')
     out.append("    };")
     out.append("    /** CPU path (all methods; I1 and I2 share the smaller-side code): units per thread. */")
     if cpu_fit:
         f = cpu_fit
         out.append(f'    // {f["n"]} runs, log-RMSE {f["rmse_log"]:.3f}')
         out.append(f'    static final Device CPU = new Device("CPU", {f["a"]:.4g}, {f["b"]:.4e},\n'
-                   f'        {arr([f["r"][m] for m in METHODS])}, 0, 1);')
+                   f'        {arr([f["r"][m] for m in METHODS])}, PS_L, CPU_PROVISIONAL.psG);')
     else:
         out.append("    static final Device CPU = CPU_PROVISIONAL;")
     out.append("    // END GENERATED")
@@ -282,12 +296,25 @@ def main():
     devices = [k for k, v in d.groupby("device").size().items() if v >= a.min_runs]
     print(f"{len(d)} runs; devices: " + ", ".join(f"{k} ({(d.device == k).sum()})" for k in devices))
 
+    gpu_devs = [k for k in devices if not k.startswith("CPU")]
+    ref_dev = next((k for k in gpu_devs if "4090" in k), gpu_devs[0] if gpu_devs else None)
+
+    def borrow_curve(f, ref):
+        # A GPU class without large-tree prefix-sum runs takes the reference curve,
+        # as CostModel.java does for devices that were not benchmarked.
+        if f is not None and ref is not None and not f["ps_fitted"] and ref["ps_fitted"]:
+            f["ps_g"] = ref["ps_g"].copy()
+        return f
+
     fits = {}
-    for dev in devices:
+    for dev in [ref_dev] + [k for k in devices if k != ref_dev] if ref_dev else devices:
         f = fit_device(d[d.device == dev], fit_occupancy=True)
+        if not dev.startswith("CPU") and dev != ref_dev:
+            borrow_curve(f, fits.get(ref_dev))
         fits[dev] = f
-        print(f"\n{dev}: n={f['n']} log-RMSE={f['rmse_log']:.3f} a={f['a']:.0f} ms b={f['b']:.3e} ms/split "
-              f"gamma={f['gamma']:.2f} global-penalty={f['global_penalty']:.2f}")
+        print(f"\n{dev}: n={f['n']} log-RMSE={f['rmse_log']:.3f} a={f['a']:.0f} ms b={f['b']:.3e} ms/split")
+        print("   prefix-sum slowdown g(L) " + ("fitted" if f["ps_fitted"] else "not fitted") + ": "
+              + ", ".join(f"{int(L)}:{g:.2f}" for L, g in zip(PS_L, f["ps_g"])))
         for m in METHODS:
             print(f"   {m} rate {f['r'][m]:.3e} ms/unit")
 
@@ -300,7 +327,10 @@ def main():
         k = (dev, fam)
         if k not in cache:
             tr = d[(d.device == dev) & (d.family != fam)]
-            cache[k] = fit_device(tr, fit_occupancy=True) if len(tr) >= a.min_runs else None
+            f = fit_device(tr, fit_occupancy=True) if len(tr) >= a.min_runs else None
+            if f is not None and not dev.startswith("CPU") and dev != ref_dev:
+                borrow_curve(f, fold(ref_dev, fam))
+            cache[k] = f
         return cache[k]
 
     rt = regret_table(d, fold)
