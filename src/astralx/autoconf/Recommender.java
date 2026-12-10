@@ -114,6 +114,9 @@ public final class Recommender {
         o.printf(Locale.ROOT, "  expected run time in %s: %s measured up to the weight phase + %s predicted weight phase"
             + " + %s for the remaining stages%s%n", built, fmtSeconds(t.setupS), fmtSeconds(t.weightS),
             fmtSeconds(t.afterS), p.polytomousTrees > 0 ? " (incl. the native rescoring of input polytomies)" : "");
+        if (p.missingFraction >= ModelCoefficients.MISSING_SATURATED)
+            o.println("  (S1 on incomplete gene trees can leave unresolved nodes, whose exact final scoring"
+                + " adds time not included in its estimate)");
         if (!m.fitted)
             o.println(gpu ? "  (weight phase rough: the cost constants were not measured on this GPU class)"
                           : "  (weight phase rough: the CPU cost constants are provisional)");

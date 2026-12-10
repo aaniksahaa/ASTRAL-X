@@ -37,7 +37,21 @@ OUTPUT_FILE=""
 LOG_FILE=""
 SCORE_SPECIES_TREE=""
 XMS="${ASTRALX_XMS:-4g}"
-XMX="${ASTRALX_XMX:-128g}"
+# Default max heap: 128g, but at most 85% of the physical memory (as the release build's
+# -XX:MaxRAMPercentage=85), so that a large default heap cannot outgrow a small machine.
+default_xmx() {
+  local kb
+  kb=$(awk '/^MemTotal:/{print $2}' /proc/meminfo 2>/dev/null)
+  if [[ -z "$kb" ]] && command -v sysctl >/dev/null 2>&1; then
+    kb=$(( $(sysctl -n hw.memsize 2>/dev/null || echo 0) / 1024 ))
+  fi
+  if [[ -n "$kb" && "$kb" -gt 0 ]]; then
+    local mb=$(( kb * 85 / 100 / 1024 ))
+    (( mb < 131072 )) && { echo "${mb}m"; return; }
+  fi
+  echo "128g"
+}
+XMX="${ASTRALX_XMX:-$(default_xmx)}"
 BUILD_FIRST=true
 PROGRAM_ARGS=()
 COMPUTE_MODE_SET=false
@@ -113,7 +127,7 @@ Optional:
   --resolve-input-gene-tree-polytomies  Enrich X by resolving input gene-tree polytomies vs the UPGMA guide (opt-in)
   -v|-vv|-vvv        Verbosity
   --xms SIZE         Java min heap (default: ${XMS})
-  --xmx SIZE         Java max heap (default: ${XMX})
+  --xmx SIZE         Java max heap (default: 85% of physical memory, at most 128g; here ${XMX})
   --no-build         Skip scripts/build.sh before running
   --no-notify, -nn   Disable completion notification for score-only mode
   --help, -h         Show this message
