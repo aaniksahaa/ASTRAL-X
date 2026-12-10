@@ -64,11 +64,15 @@ Optional:
   --gpu              Force GPU mode
   --auto             Automatically select CUDA or CPU (default)
   --gpu-strict       Require CUDA; do not fall back to CPU
-  --search-space     S1 through S3 (recommended)
+  --search-space     auto | S1 through S3 (default: auto, chosen from the input profile and free memory)
   --intersection-method, --im
-                     I1 through I4 (recommended)
+                     auto | I1 through I4 (default: auto, chosen at the weight phase from exact work counts)
+  --recommend        Report the configuration auto would use, with reasons and predicted time and memory; no inference
+  --json             With --recommend: machine-readable report
+  --deep             With --recommend: build the chosen search space for exact predictions (slower)
+  --auto-time-factor F  Auto search space: avoid modes predicted to take more than F times S1
   --search-mode      local | full
-  --weight-intersection-method  prefix-sum | smaller-side-traversal | bitset | simple-tree-walk  (default: prefix-sum)
+  --weight-intersection-method  Legacy alias: prefix-sum | smaller-side-traversal | bitset | simple-tree-walk
   --anchor-outgroup  Anchor the DP root at one outgroup taxon (default: on)
   --no-anchor-outgroup  Disable anchored-outgroup DP root/search-space reduction
   --anchor-taxon     Global taxon id to use as the anchor (default: 0)
@@ -167,7 +171,7 @@ while [[ $# -gt 0 ]]; do
       PROGRAM_ARGS+=("$1" "$2")
       shift 2
       ;;
-    --search-space|--intersection-method|--im|--search-mode|-t|-T|--threads|--num-threads|-m|--seeds|--weight-intersection-method|--large-n-score-type|--large-score-type|--anchor-taxon|--gpu-batch-size|--gpu-batches|--gpu-vram-control-factor|--gpu-vram-occupancy-factor|--gpu-treewalk-vram-cap-mb|--gpu-progress-interval|--gpu-dp-state-space-construction-output-cap|--gpu-dp-state-space-progress-time-interval|--gpu-dp-state-space-progress-max-steps|--gpu-dist-tile-size|--gpu-sim-vram-cap-mb|--dump-clusters|--dump-completed-gene-trees|--completion-method|--stepb-restriction|--taxa-file|--species-list|--species-list-file|--taxa-set|--taxa-operation|--support-output|--support-format|--lambda|--support-lambda)
+    --search-space|--intersection-method|--im|--auto-time-factor|--search-mode|-t|-T|--threads|--num-threads|-m|--seeds|--weight-intersection-method|--large-n-score-type|--large-score-type|--anchor-taxon|--gpu-batch-size|--gpu-batches|--gpu-vram-control-factor|--gpu-vram-occupancy-factor|--gpu-treewalk-vram-cap-mb|--gpu-progress-interval|--gpu-dp-state-space-construction-output-cap|--gpu-dp-state-space-progress-time-interval|--gpu-dp-state-space-progress-max-steps|--gpu-dist-tile-size|--gpu-sim-vram-cap-mb|--dump-clusters|--dump-completed-gene-trees|--completion-method|--stepb-restriction|--taxa-file|--species-list|--species-list-file|--taxa-set|--taxa-operation|--support-output|--support-format|--lambda|--support-lambda)
       PROGRAM_ARGS+=("$1" "$2")
       shift 2
       ;;
@@ -175,7 +179,7 @@ while [[ $# -gt 0 ]]; do
       PROGRAM_ARGS+=("--stepb-restriction" "dlogd")
       shift
       ;;
-    --rooted|--unrooted|--keep-polytomy-during-inference|--anchor-outgroup|--anchor|--no-anchor-outgroup|--no-anchor|--no-prune-search-space|--no-prune-unreachable|--prune-search-space|--prune-unreachable|--no-gpu-batch|--consensus-experimental|--stepb-quadratic-nn-balls|--stepb-random-leftover-resolution|--stepb-process-large-polytomies|--resolve-input-gene-tree-polytomies|--verify-parse|--verify-hash|--verify-clusters|--verify-partitions|--verify-dp|--verify-weights|--verify-distance-matrix|--verify-similarity-matrix|--verify-upgma|--verify-greedy-consensus|--autocomplete-incomplete-gene-trees|--extract-taxa|--branch-support|--support|--branch-support-only|--support-only|-v|-vv|-vvv|-q|--quiet)
+    --rooted|--unrooted|--keep-polytomy-during-inference|--anchor-outgroup|--anchor|--no-anchor-outgroup|--no-anchor|--no-prune-search-space|--no-prune-unreachable|--prune-search-space|--prune-unreachable|--no-gpu-batch|--consensus-experimental|--stepb-quadratic-nn-balls|--stepb-random-leftover-resolution|--stepb-process-large-polytomies|--resolve-input-gene-tree-polytomies|--verify-parse|--verify-hash|--verify-clusters|--verify-partitions|--verify-dp|--verify-weights|--verify-distance-matrix|--verify-similarity-matrix|--verify-upgma|--verify-greedy-consensus|--autocomplete-incomplete-gene-trees|--extract-taxa|--branch-support|--support|--branch-support-only|--support-only|--recommend|--json|--deep|-v|-vv|-vvv|-q|--quiet)
       PROGRAM_ARGS+=("$1")
       shift
       ;;
@@ -297,6 +301,10 @@ CRASH_LOG_OPTS=(
   -XX:ErrorFile="${CRASH_LOG_DIR}/astralx-hotspot-crash-%p.log"
 )
 
+# The header goes to stderr when stdout carries a machine-readable report (--json).
+header_fd=1
+for a in "${PROGRAM_ARGS[@]}"; do [[ "$a" == "--json" ]] && header_fd=2; done
+{
 echo "=== ASTRAL-X ==="
 echo "Input:       $INPUT_FILE"
 if [[ -n "$OUTPUT_FILE" ]]; then
@@ -310,6 +318,7 @@ echo "Native dir:  $NATIVE_DIR"
 echo "GPU ready:   $gpu_available"
 echo "Java heap:   -Xms${XMS} -Xmx${XMX}"
 echo
+} >&"$header_fd"
 
 if [[ -n "$SCORE_SPECIES_TREE" ]]; then
   TMP_LOG="$(mktemp /tmp/astralx_score_only.XXXXXX.log)"
