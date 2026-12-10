@@ -90,9 +90,11 @@ public final class MethodSelector {
             // Prefix sums kept within the tie band although another method is predicted faster.
             CostModel.Estimate faster = null;
             for (CostModel.Estimate e : ranked) if (e != chosen && e.feasible && e.ms < chosen.ms) { faster = e; break; }
-            return String.format(Locale.ROOT, "%s; %s predicted %.0f%% faster, within the tie band "
+            double pct = 100 * (1 / margin - 1);
+            return String.format(Locale.ROOT, "%s; %s predicted %s faster, within the tie band "
                 + "where prefix sums are kept for robustness to tree shape", confidence,
-                faster == null ? "-" : faster.code(), 100 * (1 / margin - 1));
+                faster == null ? "-" : faster.code(),
+                pct < 1 ? "less than 1%" : String.format(Locale.ROOT, "%.0f%%", pct));
         }
     }
 

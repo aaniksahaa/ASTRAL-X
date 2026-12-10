@@ -1,6 +1,7 @@
 package astralx.autoconf;
 
 import astralx.Config;
+import astralx.Logging;
 
 import java.io.PrintStream;
 import java.util.Locale;
@@ -15,6 +16,13 @@ import java.util.Locale;
  * work counts of the search space that was built: S1 by default (cheap), the
  * chosen mode with {@code --deep}.  When the chosen mode is broader than the
  * one built, its method times are extrapolated from S1 and marked as such.
+ *
+ * <p>Expected run time: the report is printed at the entry of the weight phase
+ * of the built search space, so the time up to that point is measured. Adding the
+ * predicted weight phase of the chosen method and the stages after it
+ * ({@link ModelCoefficients#AFTER_WEIGHT_S}, plus a native rescoring when the
+ * input has polytomies) gives the expected run time in the built space. Other
+ * modes are scaled by the rough time ratios of the search-space options.
  */
 public final class Recommender {
     private Recommender() {}
@@ -31,17 +39,52 @@ public final class Recommender {
             WeightWorkProfile approx = builtWork.scaled(r);
             m = astralx.weight.WeightTable.selectMethod(approx, gpu, cfg);
         }
+        Expected t = expected(s, built, Logging.elapsedSeconds(), builtDecision.chosen.ms / 1000.0,
+                              p, cfg.getParseSeconds());
         PrintStream out = System.out;
-        if (cfg.isRecommendJson()) out.println(json(cfg, hw, p, s, m, built, exact, gpu));
-        else text(out, cfg, hw, p, s, m, built, exact, gpu);
+        if (cfg.isRecommendJson()) out.println(json(cfg, hw, p, s, m, built, exact, gpu, t));
+        else text(out, cfg, hw, p, s, m, built, exact, gpu, t);
         out.flush();
+    }
+
+    /** Expected wall time of a run: its parts in the built space and the total per mode. */
+    static final class Expected {
+        final double setupS, weightS, afterS;   // built space: measured, predicted, allowance
+        final double[] totalS;                  // per search-space option (seconds)
+
+        Expected(double setupS, double weightS, double afterS, double[] totalS) {
+            this.setupS = setupS; this.weightS = weightS; this.afterS = afterS; this.totalS = totalS;
+        }
+    }
+
+    static Expected expected(SearchSpaceSelector.Decision s, String built, double setupS,
+                             double weightS, InputProfile p, double parseS) {
+        double after = ModelCoefficients.AFTER_WEIGHT_S
+            + (p.polytomousTrees > 0 ? Math.max(0.0, parseS) + ModelCoefficients.RESCORE_EXTRA_S : 0.0);
+        double core = setupS + weightS;
+        double rBuilt = 1.0;
+        for (SearchSpaceSelector.Option o : s.options) if (o.code.equals(built)) rBuilt = o.timeVsS1;
+        double[] total = new double[s.options.length];
+        for (int i = 0; i < total.length; i++) {
+            SearchSpaceSelector.Option o = s.options[i];
+            total[i] = (o.code.equals(built) ? core : core * o.timeVsS1 / rBuilt) + after;
+        }
+        return new Expected(setupS, weightS, after, total);
+    }
+
+    /** Human-readable duration: 850 ms, 3.4 s, 2.5 min, 1.3 h. */
+    static String fmtSeconds(double sec) {
+        if (sec < 1) return String.format(Locale.ROOT, "%.0f ms", sec * 1000);
+        if (sec < 60) return String.format(Locale.ROOT, "%.1f s", sec);
+        if (sec < 3600) return String.format(Locale.ROOT, "%.1f min", sec / 60);
+        return String.format(Locale.ROOT, "%.1f h", sec / 3600);
     }
 
     // ── text ──────────────────────────────────────────────────────────────────
 
     private static void text(PrintStream o, Config cfg, HardwareProfile hw, InputProfile p,
                              SearchSpaceSelector.Decision s, MethodSelector.Decision m,
-                             String built, boolean exact, boolean gpu) {
+                             String built, boolean exact, boolean gpu, Expected t) {
         o.println();
         o.println("ASTRAL-X configuration report");
         o.println("=============================");
@@ -60,12 +103,23 @@ public final class Recommender {
         o.println();
         o.printf(Locale.ROOT, "Search space         -> %s   (%s input; %s)%n", s.chosen, s.situation, s.confidence);
         for (String r : s.reasons) o.println("  why: " + r);
-        o.println("  mode  memory (predicted)  time vs S1 (rough)  fits");
-        for (SearchSpaceSelector.Option op : s.options) {
-            o.printf(Locale.ROOT, "  %-4s  %-18s  %-18s  %s%s%n", op.code, MethodSelector.fmtBytes(op.peakBytes),
-                String.format(Locale.ROOT, "%.1fx", op.timeVsS1), op.fits ? "yes" : "no",
+        o.println("  mode  memory (predicted)  time vs S1 (rough)  expected run time  fits");
+        for (int i = 0; i < s.options.length; i++) {
+            SearchSpaceSelector.Option op = s.options[i];
+            String et = (op.code.equals(built) ? "" : "~") + fmtSeconds(t.totalS[i]);
+            o.printf(Locale.ROOT, "  %-4s  %-18s  %-18s  %-17s  %s%s%n", op.code, MethodSelector.fmtBytes(op.peakBytes),
+                String.format(Locale.ROOT, "%.1fx", op.timeVsS1), et, op.fits ? "yes" : "no",
                 op.code.equals(s.chosen) ? "   <- chosen" : "");
         }
+        o.printf(Locale.ROOT, "  expected run time in %s: %s measured up to the weight phase + %s predicted weight phase"
+            + " + %s for the remaining stages%s%n", built, fmtSeconds(t.setupS), fmtSeconds(t.weightS),
+            fmtSeconds(t.afterS), p.polytomousTrees > 0 ? " (incl. the native rescoring of input polytomies)" : "");
+        if (!m.fitted)
+            o.println(gpu ? "  (weight phase rough: the cost constants were not measured on this GPU class)"
+                          : "  (weight phase rough: the CPU cost constants are provisional)");
+        if (!exact)
+            o.printf(Locale.ROOT, "  (~ scaled from %s by the rough time ratio; --deep builds %s and measures it)%n",
+                built, s.chosen);
         o.println();
         o.printf(Locale.ROOT, "Intersection method  -> %s %s   (%s)%n",
             m.chosen.code(), CostModel.NAME[m.chosen.method], m.marginText());
@@ -84,7 +138,7 @@ public final class Recommender {
 
     private static String json(Config cfg, HardwareProfile hw, InputProfile p,
                                SearchSpaceSelector.Decision s, MethodSelector.Decision m,
-                               String built, boolean exact, boolean gpu) {
+                               String built, boolean exact, boolean gpu, Expected t) {
         StringBuilder b = new StringBuilder();
         b.append("{\n");
         b.append("  \"input\": {");
@@ -112,9 +166,16 @@ public final class Recommender {
             SearchSpaceSelector.Option op = s.options[i];
             if (i > 0) b.append(", ");
             b.append("{"); kv(b, "mode", op.code); b.append(", "); kv(b, "peak_host_bytes", op.peakBytes);
-            b.append(", "); kv(b, "time_vs_s1", op.timeVsS1); b.append(", "); kv(b, "fits", op.fits); b.append("}");
+            b.append(", "); kv(b, "time_vs_s1", op.timeVsS1); b.append(", ");
+            kv(b, "expected_time_s", t.totalS[i]); b.append(", ");
+            kv(b, "expected_time_scaled", !op.code.equals(built)); b.append(", "); kv(b, "fits", op.fits); b.append("}");
         }
-        b.append("]},\n");
+        b.append("], \"expected_time\": {");
+        kv(b, "built_search_space", built); b.append(", ");
+        kv(b, "measured_until_weight_phase_s", t.setupS); b.append(", ");
+        kv(b, "predicted_weight_phase_s", t.weightS); b.append(", ");
+        kv(b, "after_weight_phase_s", t.afterS); b.append("}");
+        b.append("},\n");
         b.append("  \"intersection_method\": {");
         kv(b, "for_search_space", s.chosen); b.append(", "); kv(b, "built_search_space", built); b.append(", ");
         kv(b, "exact_work_counts", exact); b.append(", ");

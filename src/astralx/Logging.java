@@ -10,6 +10,8 @@ public class Logging {
     private static final long startTime = System.nanoTime();
 
     public static void setLevel(int l) { level = l; }
+    /** Seconds since start-up, on the clock of the log timestamps. */
+    public static double elapsedSeconds() { return (System.nanoTime() - startTime) / 1e9; }
     public static int  getLevel()      { return level; }
     public static boolean isDebug()    { return level >= DEBUG; }
     public static boolean isTrace()    { return level >= TRACE; }

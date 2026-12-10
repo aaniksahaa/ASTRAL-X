@@ -300,6 +300,10 @@ public class Config {
     private astralx.autoconf.InputProfile inputProfile;
     public astralx.autoconf.InputProfile getInputProfile()            { return inputProfile; }
     public void setInputProfile(astralx.autoconf.InputProfile p)      { this.inputProfile = p; }
+    /** Wall time of Phase 1 (parsing the gene trees), seconds; -1 if not measured. */
+    private double parseSeconds = -1;
+    public double getParseSeconds()                                    { return parseSeconds; }
+    public void setParseSeconds(double s)                              { this.parseSeconds = s; }
     public SearchMode getSearchMode()          { return searchMode; }
     public void setSearchMode(SearchMode s)   { this.searchMode = s; }
     public WeightIntersectionMethod getWeightIntersectionMethod()        { return weightIntersectionMethod; }

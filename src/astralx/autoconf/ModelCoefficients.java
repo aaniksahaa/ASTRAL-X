@@ -86,4 +86,13 @@ final class ModelCoefficients {
     // predicted/observed 1.01, 10-90% 0.74-1.16); S3/S2 = median of 197 inputs.
     static final double S2_TIME_C = 0.139, S2_TIME_EXP = 0.225;
     static final double S3_OVER_S2 = 1.1;
+
+    // Expected run time in --recommend: the measured time up to the weight phase,
+    // plus the predicted weight phase, plus the stages after it. Those take about
+    // AFTER_WEIGHT_S (inference DP, output) on binary input trees. Inputs with
+    // polytomies are rescored natively at the end: the gene trees are parsed again
+    // (the measured parse time) and scored, about RESCORE_EXTRA_S more. Fitted on
+    // 778 auto-method runs (RTX 4090 and RTX 3070).
+    static final double AFTER_WEIGHT_S = 0.15;
+    static final double RESCORE_EXTRA_S = 0.3;
 }

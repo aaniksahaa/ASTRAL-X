@@ -115,6 +115,7 @@ public class Main {
                 inferenceInputHasPolytomy = restricted.hasPolytomy();
             }
             PhaseLogger.end("Phase 1  Parse gene trees", t1, false);
+            cfg.setParseSeconds((System.nanoTime() - t1) / 1e9);
 
             // Input characterization (cheap; drives --search-space auto and is
             // logged for every run so that configurations can be compared).
