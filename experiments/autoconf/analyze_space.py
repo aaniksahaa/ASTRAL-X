@@ -6,7 +6,8 @@ usage: analyze_space.py runs.tsv[.gz] ... [--out sets.tsv] [--tree-depth 2]
 Per (host, set) it takes, for each search space, the best finished run over the
 intersection methods (methods return identical trees, so RF and quartet score do
 not depend on the method; time does), and the input profile of the set
-(profileVersion 2 rows only for the unseen-cluster mass).
+(profileVersion >= 2 rows only for the unseen-cluster mass; version 3 counts
+polytomous trees before the parse-time refinement, version 2 after it).
 
 Then it reports
   * whether a broader space helped: RF(S1) - min(RF(S2), RF(S3)) on sets with a
@@ -48,11 +49,11 @@ def per_set(d):
     ok = d[d["exit"] == 0]
     rows = []
     for (host, sid), g in d.groupby(["host", "id"]):
-        prof = g[g.get("in_profileVersion", pd.Series(dtype=float)) == 2]
+        prof = g[g.get("in_profileVersion", pd.Series(dtype=float)) >= 2]
         prof = prof if len(prof) else g
         p = prof.iloc[0]
         r = {"host": host, "id": sid, "n": p.get("in_n"), "k": p.get("in_k"),
-             "u": p.get("in_unseenMass") if len(g[g.get("in_profileVersion") == 2]) or
+             "u": p.get("in_unseenMass") if len(g[g.get("in_profileVersion") >= 2]) or
              not (p.get("in_incompleteTrees", 0) > 0) else np.nan,
              "miss": p.get("in_missingFraction"), "inc": p.get("in_incompleteTrees"),
              "poly": (p.get("in_polytomousTrees", 0) or 0) / max(1, p.get("in_k", 1)),

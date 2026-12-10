@@ -85,6 +85,7 @@ public class Main {
         String finalQuartetScore = null;
         boolean analysisCompleted = false;
         boolean inferenceInputHasPolytomy = false;
+        int polytomousInputTrees = -1;   // from the parser, before refinement (-1: unknown)
 
         try {
             if (cfg.isScoreOnly() && cfg.getTaxaFile() != null) {
@@ -105,6 +106,7 @@ public class Main {
                     cfg.getInputFile(), registry, keepPolytomy);
                 trees = parsed.trees();
                 inferenceInputHasPolytomy = parsed.detectedPolytomyNodeCount() > 0;
+                polytomousInputTrees = parsed.polytomousTreeCount();
             } else {
                 RestrictedInferenceInput restricted =
                     parseTaxonRestrictedInferenceInput(cfg);
@@ -118,7 +120,8 @@ public class Main {
             // logged for every run so that configurations can be compared).
             if (!cfg.isScoreOnly()) {
                 astralx.autoconf.InputProfile inputProfile =
-                    astralx.autoconf.InputProfile.compute(trees, trees.size(), registry.size());
+                    astralx.autoconf.InputProfile.compute(trees, trees.size(), registry.size(),
+                        polytomousInputTrees);
                 cfg.setInputProfile(inputProfile);
                 Logging.info("[autoconf] input %s", inputProfile.toLogLine());
 

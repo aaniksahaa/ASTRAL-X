@@ -148,11 +148,17 @@ public class TreeParser {
                 Logging.debug("  ... (%d more trees not shown)", trees.size() - cap);
         }
 
-        return new ParsedGeneTrees(trees, totals[4]);
+        return new ParsedGeneTrees(trees, totals[4], treesWithPolytomies);
     }
 
+    /**
+     * @param detectedPolytomyNodeCount polytomy nodes in the input, before any refinement
+     * @param polytomousTreeCount       input trees with at least one polytomy node, before
+     *                                  refinement (the refined trees no longer show them)
+     */
     public record ParsedGeneTrees(List<Tree> trees,
-                                  int detectedPolytomyNodeCount) {}
+                                  int detectedPolytomyNodeCount,
+                                  int polytomousTreeCount) {}
 
     /**
      * Parse induced gene trees directly against a precomputed, locked taxon

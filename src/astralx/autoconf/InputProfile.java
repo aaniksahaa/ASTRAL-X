@@ -21,7 +21,8 @@ import java.util.SplittableRandom;
  * <ul>
  *   <li>{@code n}, {@code k}, {@code M}, the number of incomplete trees and the
  *       missing-data fraction {@code 1 - M/(n k)};</li>
- *   <li>the fraction of gene trees with polytomies;</li>
+ *   <li>the fraction of gene trees with polytomies in the input (counted by the
+ *       parser before inference refines them);</li>
  *   <li>gene-tree imbalance: the Sackin index of each tree as stored, scaled to
  *       {@code [0,1]} between the most balanced and the caterpillar shape with
  *       the same number of leaves (0 = balanced, 1 = caterpillar);</li>
@@ -35,7 +36,9 @@ import java.util.SplittableRandom;
  *       Good-Turing estimate {@code N1/N} is the probability that a cluster of a
  *       new gene tree from the same distribution would be absent from the trees
  *       at hand: how far the tree-local candidate set is from saturation.  On
- *       complete trees it equals the same statistic computed on bipartitions.</li>
+ *       complete trees it equals the same statistic computed on bipartitions.
+ *       It is computed on the trees as inference uses them, so a polytomy
+ *       contributes the clusters of its deterministic binary refinement.</li>
  * </ul>
  *
  * <p>Large inputs: sides are identified by 64-bit hashes and only the hashes
@@ -86,6 +89,16 @@ public final class InputProfile {
 
     /** Compute the profile of the first {@code numGeneTrees} trees of {@code trees}. */
     public static InputProfile compute(List<Tree> trees, int numGeneTrees, int n) {
+        return compute(trees, numGeneTrees, n, -1);
+    }
+
+    /**
+     * As {@link #compute(List, int, int)}, with the number of polytomous input trees given
+     * by the parser when it is known ({@code >= 0}). Inference refines input polytomies at
+     * parse time, so the trees passed here may no longer show them.
+     */
+    public static InputProfile compute(List<Tree> trees, int numGeneTrees, int n,
+                                       int polytomousInputTrees) {
         long t0 = System.nanoTime();
         final int k = numGeneTrees;
         long m = 0, total = 0;
@@ -97,6 +110,7 @@ public final class InputProfile {
             if (t.hasPolytomy) poly++;
             total += 2L * Math.max(0, t.leafCount - 3);   // two sides per non-trivial bipartition
         }
+        if (polytomousInputTrees >= 0) poly = polytomousInputTrees;
         int s = 0;
         while ((total >>> s) > KEY_BUDGET) s++;
         final int shift = s;
@@ -203,7 +217,7 @@ public final class InputProfile {
         return String.format(java.util.Locale.ROOT,
             "n=%d k=%d M=%d incompleteTrees=%d missingFraction=%.6f polytomousTrees=%d "
             + "meanImbalance=%.6f maxImbalance=%.6f sideN=%d sideDistinct=%d sideSingletons=%d "
-            + "sampleShift=%d unseenMass=%.6f distinctRatio=%.6f profileVersion=2 profileMs=%d",
+            + "sampleShift=%d unseenMass=%.6f distinctRatio=%.6f profileVersion=3 profileMs=%d",
             n, k, leafOccurrences, incompleteTrees, missingFraction, polytomousTrees,
             meanImbalance, maxImbalance, sideOccurrences, distinctSides,
             singletonSides, sampleShift, unseenMass(), distinctRatio(), millis);
