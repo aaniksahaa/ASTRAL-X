@@ -72,7 +72,14 @@ Method choices are safe to leave on auto: they never change the result.
   both cases (see the avian example below).
 - `search_space.options[]`: predicted peak host memory and rough time relative
   to S1 for each mode, and whether it fits the usable memory (90% of the
-  smaller of the JVM heap and free RAM).
+  smaller of the JVM heap and free RAM). `expected_time_s` is the expected run
+  time: for the built space (S1, or the chosen one with `--deep`) it is the time
+  measured up to the weight phase plus the predicted weight phase plus a small
+  allowance for the rest (`search_space.expected_time` gives the parts); for
+  the other modes (`expected_time_scaled: true`) it is scaled by the rough
+  ratio. It is rough when the GPU class has no measured constants, and it
+  leaves out the exact scoring of unresolved nodes that S1 can produce on
+  incomplete gene trees.
 - `intersection_method.estimates[]`: predicted weight-phase time per method,
   GPU/host memory, and a note when a method is slowed or falls back to CPU.
   `confidence`: `clear` (runner-up predicted >= 2x slower), `likely`
