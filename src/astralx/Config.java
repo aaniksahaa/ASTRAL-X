@@ -332,6 +332,20 @@ public class Config {
     public void setRecommendDeep(boolean b)            { this.recommendDeep = b; }
     public double getMaxSearchSpaceTimeFactor()        { return maxSearchSpaceTimeFactor; }
     public void setMaxSearchSpaceTimeFactor(double f)  { this.maxSearchSpaceTimeFactor = f; }
+    // Work counts of a DP table computed before the weight phase (CrossTreeCheck),
+    // reused by the weight phase when it scores that same table.
+    private Object precomputedWorkTable;
+    private astralx.autoconf.WeightWorkProfile precomputedWork;
+    public void setPrecomputedWork(Object table, astralx.autoconf.WeightWorkProfile w) {
+        this.precomputedWorkTable = table; this.precomputedWork = w;
+    }
+    /** The work counts computed for {@code table}, once; null if none (or for another table). */
+    public astralx.autoconf.WeightWorkProfile takePrecomputedWork(Object table) {
+        if (table == null || table != precomputedWorkTable) return null;
+        astralx.autoconf.WeightWorkProfile w = precomputedWork;
+        precomputedWorkTable = null; precomputedWork = null;
+        return w;
+    }
     public String getSearchSpaceDecision()             { return searchSpaceDecision; }
     public void setSearchSpaceDecision(String s)       { this.searchSpaceDecision = s; }
     public String getMethodDecision()                  { return methodDecision; }

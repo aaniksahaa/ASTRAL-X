@@ -151,8 +151,10 @@ public class WeightTable {
         // tree-walk is the only applicable method).
         astralx.autoconf.WeightWorkProfile work = null;
         if (partTable != null) {
-            work = astralx.autoconf.WeightWorkProfile.compute(
-                splitList, partTable, clusterTable, clusterTrees, partTrees, n);
+            work = Config.getInstance().takePrecomputedWork(dpTable);
+            if (work == null)
+                work = astralx.autoconf.WeightWorkProfile.compute(
+                    splitList, partTable, clusterTable, clusterTrees, partTrees, n);
             Logging.info("[autoconf] work %s", work.toLogLine());
         }
 

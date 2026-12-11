@@ -441,6 +441,22 @@ public class Main {
                 dpTable.applyAnchoredRoot(clusterTable.getAnchorHash());
             }
 
+            // ── Automatic search space: exact check of the cross-tree transitions ──
+            // Predicts the weight phase from the exact work counts now that Phase 5b
+            // has run; with --auto-time-factor it can fall back to the local
+            // transitions of the gene trees (see CrossTreeCheck).
+            if (cfg.isSearchSpaceAuto() && cfg.getSearchMode() == Config.SearchMode.FULL
+                    && !cfg.isRecommend() && partTable != null) {
+                final List<Tree> treesL = trees;
+                final PrefixHashArrays prefL = pref;
+                final ClusterTable clustersL = clusterTable;
+                dpTable = astralx.autoconf.CrossTreeCheck.apply(cfg, dpTable, () -> {
+                        DPTable t = new DPTable(treesL, prefL, clustersL);
+                        if (cfg.isAnchorOutgroup()) t.applyAnchoredRoot(clustersL.getAnchorHash());
+                        return t;
+                    }, partTable, clusterTable, weightClusterTrees, originalTrees, registry.size());
+            }
+
             if (cfg.isVerifyDPSpace()) {
                 Phase5Verifier.dump(trees, registry, pref, clusterTable, dpTable, cfg.getOutputFile());
                 return;
@@ -1034,7 +1050,9 @@ public class Main {
               --deep                           With --recommend: build the chosen search space
                                                for exact method predictions (slower)
               --auto-time-factor F             Auto search space: avoid modes predicted to take
-                                               more than F times S1 (default: no limit)
+                                               more than F times S1, and drop the cross-tree
+                                               transitions if they would make the weight phase
+                                               more than F times longer (default: no limit)
               --search-mode local|full         Legacy/advanced DP search control
               --weight-intersection-method M   Legacy alias; named values remain supported
               --large-n-score-type T            int128 (exact) | double

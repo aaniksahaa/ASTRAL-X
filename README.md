@@ -188,7 +188,16 @@ Explicit `--search-space S1|S2|S3` and `--intersection-method I1|I2|I3|I4`
 always take precedence, as do the individual search controls listed by
 `astralx --help`. `--auto-time-factor F` keeps the automatic search space from
 choosing a mode predicted to take more than F times as long as S1 (by the
-rough ratio, which is the median of a wide range).
+rough ratio, which is the median of a wide range). Because that ratio cannot
+foresee how many cross-tree transitions S2/S3 will add, the run checks again
+once they are built, from the exact work counts: if they would make the weight
+phase more than F times longer than the transitions of the gene trees alone,
+only the latter are kept. Without the option, a predicted weight phase of more
+than 30 minutes is reported in the log with this comparison. For example, on
+363 avian taxa with 63,430 gene trees the cross-tree transitions multiply the
+candidate tripartitions 37-fold (1.6 to 59 million) and the weight phase takes
+more than 5.5 hours on an RTX 4090, while the cross-tree-augmented analysis in
+the ASTRAL-X paper gave the same tree as the tree-local one.
 
 An agent skill with the same knowledge, written for coding agents that set up
 ASTRAL-X runs, is in [`skills/astralx-configure`](skills/astralx-configure/SKILL.md).

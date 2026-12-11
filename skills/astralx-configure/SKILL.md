@@ -110,7 +110,15 @@ Method choices are safe to leave on auto: they never change the result.
 memory (90% of the smaller of the JVM heap and free RAM), S3, else S2, else S1.
 The report says how much memory a broader mode would need.
 `--auto-time-factor F` also rejects modes predicted (by the rough ratio) to
-take more than F x S1.
+take more than F x S1, and, after S2/S3 is built, drops its cross-tree
+transitions if the exact work counts say they would make the weight phase more
+than F times longer than the transitions of the gene trees alone. Without the
+option, a predicted weight phase over 30 minutes is logged with that comparison
+(`[autoconf] crosstree ... ratio=`). For scale: in the benchmarks S3's weight
+phase took a median 1.7x and at most 13x that of S1 (that input still gained
+1.2% quartet score from S3). With very many gene trees the cross-tree
+transitions cost far more (avian-363, 63,430 genes: candidates x37, weight
+phase > 5.5 h on an RTX 4090, while the paper's S2 tree equalled its S1 tree).
 Why S3 rather than S2: on 334 benchmark inputs S3 raised the quartet score over
 S2 on 113, lowered it on one (1KP, by 1e-6), and took a median 1.1x the time
 (the paper's scale sweep up to 75,000 taxa: 0.97-1.16x). The exception is an

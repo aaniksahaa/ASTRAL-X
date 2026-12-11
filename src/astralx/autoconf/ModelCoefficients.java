@@ -103,6 +103,13 @@ final class ModelCoefficients {
     // flags inputs outside this range.
     static final double SCALED_KN_LO = 0.05, SCALED_KN_HI = 50;
 
+    // After Phase 5b of an automatic S2/S3 run, the weight phase is predicted
+    // exactly (CrossTreeCheck). From this predicted length on, the local
+    // transitions alone are also built (seconds) and the run log reports how
+    // much longer the cross-tree transitions make the weight phase. Below it the
+    // check costs nothing beyond the work counts the method choice needs anyway.
+    static final double LONG_WEIGHT_PHASE_S = 1800;
+
     // Expected run time in --recommend: the measured time up to the weight phase,
     // plus the predicted weight phase, plus the stages after it. Those take about
     // AFTER_WEIGHT_S (inference DP, output) on binary input trees. Inputs with
