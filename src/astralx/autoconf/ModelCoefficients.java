@@ -96,6 +96,12 @@ final class ModelCoefficients {
     static final double S3_TIME_C = 1.271, S3_TIME_EXP = 0.1064, S3_TIME_MISS = -1.26;
     static final double SCALED_LO_COMPLETE = 0.65, SCALED_HI_COMPLETE = 1.5;
     static final double SCALED_LO_INCOMPLETE = 0.33, SCALED_HI_INCOMPLETE = 2.7;
+    // The ratios are least reliable with very few or very many gene trees per
+    // taxon. Of the 21 benchmark inputs with k/n below 0.05 or above 50, the
+    // angiosperm, archaeal and avian-48 data (six runs) took 5-39x the scaled S3
+    // time; none of the 362 inputs in between took more than 4x. --recommend
+    // flags inputs outside this range.
+    static final double SCALED_KN_LO = 0.05, SCALED_KN_HI = 50;
 
     // Expected run time in --recommend: the measured time up to the weight phase,
     // plus the predicted weight phase, plus the stages after it. Those take about

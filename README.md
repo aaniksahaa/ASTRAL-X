@@ -137,23 +137,25 @@ method ranking for a broader search space is extrapolated from S1 unless
 the predicted weight phase to the time measured up to it. For the modes that
 were not built it is scaled by a rough ratio (marked `~`) and printed with the
 range that held for 80% of the benchmark inputs (0.65-1.5x the scaled time
-with complete gene trees, 0.33-2.7x with missing data). Outside that range it
-can be several times too low, e.g. for few gene trees on many taxa, so use
-`--deep` when the time of a broader mode matters. Example
+with complete gene trees, 0.33-2.7x with missing data). It is least reliable
+with fewer than 0.05 or more than 50 gene trees per taxon: there the
+angiosperm, archaeal and avian-48 data took 5-39x the scaled S3 time, and the
+report adds a caution. Use `--deep` when the time of a broader mode matters. Example
 (angiosperms on a laptop with an RTX 3050 and 15 GB of RAM):
 
 ```
 Search space         -> S1   (unsaturated input; forced)
   why: unseen-cluster mass 0.698 >= 0.04, missing data 15.2% >= 5%: the gene trees may lack clusters of the species tree
-  why: S3 would need ~7.5 GB of memory, 6.6 GB usable
-  why: S2 would need ~7.1 GB of memory, 6.6 GB usable
+  why: S3 would need ~7.5 GB of memory, 5.6 GB usable
+  why: S2 would need ~7.1 GB of memory, 5.6 GB usable
   mode  memory (predicted)  time vs S1 (rough)  expected run time  fits
   S1    3.7 GB              1.0x                9.5 min            yes   <- chosen
-  S2    7.1 GB              2.2x                ~20.3 min          no
+  S2    7.1 GB              2.2x                ~20.4 min          no
   S3    7.5 GB              2.8x                ~26.3 min          no
-  expected run time in S1: 11.6 s measured up to the weight phase + 9.3 min predicted weight phase + 150 ms for the remaining stages
+  expected run time in S1: 13.0 s measured up to the weight phase + 9.3 min predicted weight phase + 150 ms for the remaining stages
   (S1 on incomplete gene trees can leave unresolved nodes, whose exact final scoring adds time not included in its estimate)
   (weight phase rough: the cost constants were not measured on this GPU class)
+  (caution: 0.0371 gene trees per taxon, outside 0.05-50, the range where the time ratios were calibrated; the scaled (~) times can be several times too low: biological inputs like this took 5-39x the scaled S3 time in the benchmarks)
 
 Intersection method  -> I3 postorder propagation   (clear; next best I2 is 3.1x slower)
 ```

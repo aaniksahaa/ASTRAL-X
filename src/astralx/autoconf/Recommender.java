@@ -132,12 +132,16 @@ public final class Recommender {
             for (int i = 0; i < s.options.length; i++) if (s.options[i].code.equals(s.chosen)) ci = i;
             double[] band = SearchSpaceSelector.scaledRange(p.missingFraction);
             o.printf(Locale.ROOT, "  (~ scaled from %s by the rough time ratio: %s likely takes %s-%s; in the benchmarks"
-                + " 80%% of runs took %.2f-%.1fx the scaled time%s, and few gene trees on many taxa can take"
-                + " much longer; --deep builds %s and measures it)%n", built, s.chosen, fmtSeconds(t.loS[ci]),
-                fmtSeconds(t.hiS[ci]), band[0], band[1],
+                + " 80%% of runs took %.2f-%.1fx the scaled time%s; --deep builds %s and measures it)%n",
+                built, s.chosen, fmtSeconds(t.loS[ci]), fmtSeconds(t.hiS[ci]), band[0], band[1],
                 p.missingFraction < ModelCoefficients.MISSING_SATURATED ? "" : " with this much missing data",
                 s.chosen);
         }
+        if (!SearchSpaceSelector.ratioCalibrated(p.n, p.k))
+            o.printf(Locale.ROOT, "  (caution: %.3g gene trees per taxon, outside %.2f-%.0f, the range where the time"
+                + " ratios were calibrated; the scaled (~) times can be several times too low: biological inputs"
+                + " like this took 5-39x the scaled S3 time in the benchmarks)%n", (double) p.k / Math.max(p.n, 1),
+                ModelCoefficients.SCALED_KN_LO, ModelCoefficients.SCALED_KN_HI);
         o.println();
         o.printf(Locale.ROOT, "Intersection method  -> %s %s   (%s)%n",
             m.chosen.code(), CostModel.NAME[m.chosen.method], m.marginText());
@@ -192,6 +196,7 @@ public final class Recommender {
         }
         b.append("], \"expected_time\": {");
         kv(b, "built_search_space", built); b.append(", ");
+        kv(b, "scaled_time_calibrated", SearchSpaceSelector.ratioCalibrated(p.n, p.k)); b.append(", ");
         kv(b, "measured_until_weight_phase_s", t.setupS); b.append(", ");
         kv(b, "predicted_weight_phase_s", t.weightS); b.append(", ");
         kv(b, "after_weight_phase_s", t.afterS); b.append("}");

@@ -132,6 +132,12 @@ public final class SearchSpaceSelector {
     }
 
     /** 10%-90% range of observed / scaled time in the benchmarks (low, high factors). */
+    /** Whether the rough time ratios were calibrated for this many gene trees per taxon. */
+    public static boolean ratioCalibrated(int n, int k) {
+        double kn = (double) k / Math.max(n, 1);
+        return kn >= ModelCoefficients.SCALED_KN_LO && kn <= ModelCoefficients.SCALED_KN_HI;
+    }
+
     public static double[] scaledRange(double missing) {
         return missing < ModelCoefficients.MISSING_SATURATED
             ? new double[] { ModelCoefficients.SCALED_LO_COMPLETE, ModelCoefficients.SCALED_HI_COMPLETE }

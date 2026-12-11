@@ -36,6 +36,13 @@ public final class CostModelTest {
         double s3 = SearchSpaceSelector.s3TimeRatio(1000, 0), s3m = SearchSpaceSelector.s3TimeRatio(1000, 0.5);
         check(s3 > 2.5 && s3 < 2.8 && s3 > r1k, "S3/S1 time at 1,000 taxa ~2.65, above S2");
         check(s3m < 0.6 * s3, "missing data lowers the ratio");
+        // genes per taxon where the scaled time ratio was calibrated (0.05-50)
+        check(!SearchSpaceSelector.ratioCalibrated(48, 14446), "avian-48 (k/n 301) outside the calibrated range");
+        check(!SearchSpaceSelector.ratioCalibrated(9524, 353), "angiosperms (k/n 0.037) outside");
+        check(!SearchSpaceSelector.ratioCalibrated(12477, 52), "archaea (k/n 0.004) outside");
+        check(SearchSpaceSelector.ratioCalibrated(1000, 1000), "1000 x 1000 inside");
+        check(SearchSpaceSelector.ratioCalibrated(5000, 250), "k/n 0.05 inside (boundary)");
+        check(SearchSpaceSelector.ratioCalibrated(37, 1850), "k/n 50 inside (boundary)");
         System.out.println("Cost model device arithmetic: PASS");
     }
 

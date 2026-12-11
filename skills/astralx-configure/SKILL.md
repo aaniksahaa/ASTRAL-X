@@ -85,11 +85,15 @@ Method choices are safe to leave on auto: they never change the result.
   value itself). It is rough when the GPU class has no measured constants, and it
   leaves out the exact scoring of unresolved nodes that S1 can produce on
   incomplete gene trees. Scaled values are the weak spot: in the benchmarks
-  they were within 25% for only about half of the inputs, and on large
-  biological inputs they can be several times too low (S2's cross-tree
-  transitions took 10x longer on an RTX 3070 than on an RTX 4090 for the
-  angiosperms; S3 on few gene trees, see below). If the decision depends on
-  the time of a broader mode, run `--recommend --deep`, which builds it.
+  they were within 25% for only about half of the inputs. They can be several
+  times too low with fewer than 0.05 or more than 50 gene trees per taxon
+  (angiosperms, archaea, avian-48: 5-39x for S3; none of the 362 benchmark
+  inputs in between took more than 4x). For such inputs
+  `search_space.expected_time.scaled_time_calibrated` is false and the text report adds a
+  caution. The GPU class matters too: S2's cross-tree transitions took 10x
+  longer on an RTX 3070 than on an RTX 4090 for the angiosperms. If the
+  decision depends on the time of a broader mode, run `--recommend --deep`,
+  which builds it.
 - `intersection_method.estimates[]`: predicted weight-phase time per method,
   GPU/host memory, and a note when a method is slowed or falls back to CPU.
   `confidence`: `clear` (runner-up predicted >= 2x slower), `likely`
