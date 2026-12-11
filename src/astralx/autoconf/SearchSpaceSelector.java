@@ -15,8 +15,8 @@ import java.util.Locale;
  * ({@code --auto-time-factor F}) additionally rejects a broader mode whose
  * predicted time exceeds F times that of S1.
  *
- * <p>Why the broadest mode: S3 raised the quartet score over S2 on 67 of 175
- * benchmark inputs, lowered it on none by more than 1e-6, and took a median
+ * <p>Why the broadest mode: S3 raised the quartet score over S2 on 113 of 334
+ * benchmark inputs, lowered it on one (1KP, by 1e-6), and took a median
  * 1.1x the time of S2.  It can take much longer when the greedy consensus of
  * the gene trees has large polytomies (11x S2 on 12,477 archaeal taxa with 52
  * gene trees, for a 1.1% higher quartet score).

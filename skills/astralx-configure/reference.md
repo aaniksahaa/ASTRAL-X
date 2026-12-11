@@ -77,42 +77,47 @@ space; by the objective S2/S3 are better (quartet score 1.231993e9 vs
 1.229263e9, +0.22%). Biological RF values measure agreement with a published
 tree, not accuracy.
 
-Quartet-score gain of the broader spaces by u, on 292 distinct benchmark
-inputs with less than 5% missing data (RTX 3070 and RTX 4090):
+Quartet-score gain of the broader spaces by u, on 287 distinct benchmark
+inputs with less than 5% missing data (RTX 3070 and RTX 4090; an input run on
+two machines, or present under two names, counted once):
 
 | u | inputs | gained > 1e-6 | largest gain |
 |---|---|---|---|
 | < 0.04 | 86 | 6 | 4.2% (ASTRAL-MP 10k true gene trees) |
 | 0.04-0.05 | 11 | 1 | 1.6% (ASTRAL-II 500 taxa) |
-| 0.05-0.12 | 67 | 28 | 10.1% (SimPhy 20,000 taxa, 200 genes) |
-| >= 0.12 | 128 | 108 | 15.5% (201 taxa, 50 genes) |
+| 0.05-0.12 | 64 | 27 | 10.1% (SimPhy 20,000 taxa, 200 genes) |
+| >= 0.12 | 126 | 106 | 15.5% (201 taxa, 50 genes) |
 
 All six gains below u = 0.04 were on inputs with 3,000 or more taxa (6 of 14
 such inputs; 3-53 edges closer to the true tree): ASTRAL-MP 10,000-taxon true
 gene trees (RF 0.0036-0.0044 with S1, 0.0011-0.0018 with S3), SimPhy 3,000 taxa
-with 200 genes (53 edges) and 5,000 taxa with 1,000 genes (3 and 5 edges). None
-of the 72 saturated inputs below 3,000 taxa gained. Saturation of the clusters
+with 200 genes (53 edges) and 5,000 taxa with 1,000 genes (3 and 5 edges). Of
+the 72 saturated inputs below 3,000 taxa, S1 returned the same tree as S3 on 71
+and on the other a tree with a 1.5e-8 lower quartet score and the same RF
+error; S3 took a median 1.5x and at most 6.3 s longer. Saturation of the clusters
 does not imply saturation of the transitions: S1 takes how a cluster splits
 into two children only from single gene trees.
 
-Policies compared on 340 distinct inputs with a true or reference tree and
+Policies compared on 334 distinct inputs with a true or reference tree and
 all three modes measured (mean RF; time relative to S1; inputs more than one
 edge worse than always-S3, and than the best of the three):
 
 | Policy | Mean RF | Median time | > 1 edge worse than S3 | > 1 edge worse than best |
 |---|---|---|---|---|
-| always S1 | 0.212 | 1.00 | 180 | 180 |
-| always S2 | 0.065 | 1.37 | 80 | 81 |
-| always S3 (the rule, fits permitting) | 0.054 | 1.68 | 0 | 6 |
-| saturated -> S1, else S3 (rule before v9) | 0.054 | 1.46 | 6 | 12 |
+| always S1 | 0.214 | 1.00 | 178 | 178 |
+| always S2 | 0.064 | 1.37 | 79 | 80 |
+| always S3 (the rule, fits permitting) | 0.0535 | 1.67 | 0 | 6 |
+| saturated -> S1, else S3 (rule before v9) | 0.0536 | 1.45 | 6 | 12 |
 
 The six inputs where S3 was more than one edge from the best are estimated
 gene trees on which S2 or S1 landed nearer the true tree with an equal or lower
 quartet score (at most 6 edges); no rule based on the input can foresee them.
 
-S3 vs S2: S3 raised the quartet score on 67 of 175 inputs, lowered it on none
-(on 1KP elsewhere, by 1e-6, because polytomies are refined for inference but
-kept for the reported score), median 1.12x the time, max 1.86x. Biological
+S3 vs S2 (334 inputs): S3 raised the quartet score on 113, lowered it on one
+(1KP, by 1.0e-6, because polytomies are refined for inference but kept for the
+reported score), was at least one edge nearer the true tree on 79 and farther
+on 5 (1-6 edges, each with an equal or higher quartet score), median 1.12x the
+time, 90th percentile 1.53x. Biological
 exception: archaea GTDB r220 (12,477 taxa, 52 gene trees, RTX 3070, automatic
 method): S1 117 s, S2 149 s, S3 1,661 s (11x S2: consensus polytomy resolution
 567 s, cross-tree transitions 886 s vs 20 s), quartet score +1.1% over S2.

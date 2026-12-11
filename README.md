@@ -162,8 +162,8 @@ How the choices are made:
 
 - **Search space.** The broadest mode whose memory (an n x n similarity
   matrix) fits: S3, otherwise S2, otherwise S1, with a note on what the
-  broader modes would need. S3 raised the quartet score over S2 on 38% of the
-  benchmark inputs, lowered it on none by more than 1e-6, and usually costs
+  broader modes would need. S3 raised the quartet score over S2 on a third of
+  the benchmark inputs (113 of 334), lowered it on one by 1e-6, and usually costs
   about 1.1x the time of S2. Resolving the polytomies of a poorly resolved
   gene-tree consensus can make it much slower: 11x S2 on the archaeal GTDB
   dataset (12,477 taxa, 52 gene trees), where it also raised the quartet score

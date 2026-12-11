@@ -49,7 +49,7 @@ Method choices are safe to leave on auto: they never change the result.
 |---|---|---|---|
 | S1 tree-local | Clusters and transitions of the gene trees themselves (plus full-taxon complements for incomplete trees) | baseline | Saturated inputs when time matters: often the same tree as S3, but not always (see below). Never chosen automatically unless S2/S3 do not fit |
 | S2 cross-tree-augmented | S1 + clusters of the completed gene trees and a UPGMA guide tree; transitions between any disjoint candidate pair whose union is a candidate | n x n similarity matrix (memory); S1 time x 1.1-2.2 when saturated below 3,000 taxa, x 1.8-3.8 above; x 1.2-3.2 for most other complete inputs; often faster than S1 with missing data (x 0.3-1.9) | Missing taxa; high discordance; candidates absent from individual trees |
-| S3 expanded | S2 + consensus-guided expansion and further transitions | about the memory of S2; median 1.1x S2 time, but up to 11x when the gene-tree consensus has large polytomies (few gene trees on many taxa, see below) | The default whenever it fits: it raised the quartet score over S2 on 38% of benchmark inputs and lowered it on none by more than 1e-6 |
+| S3 expanded | S2 + consensus-guided expansion and further transitions | about the memory of S2; median 1.1x S2 time, but up to 11x when the gene-tree consensus has large polytomies (few gene trees on many taxa, see below) | The default whenever it fits: it raised the quartet score over S2 on 113 of 334 benchmark inputs and lowered it on one (by 1e-6) |
 
 | Method | Dominant work (per candidate) | Strong when | Weak when |
 |---|---|---|---|
@@ -107,16 +107,17 @@ memory (90% of the smaller of the JVM heap and free RAM), S3, else S2, else S1.
 The report says how much memory a broader mode would need.
 `--auto-time-factor F` also rejects modes predicted (by the rough ratio) to
 take more than F x S1.
-Why S3 rather than S2: on 175 benchmark inputs S3 raised the quartet score over
-S2 on 67, never lowered it by more than 1e-6, and took a median 1.1x the time
+Why S3 rather than S2: on 334 benchmark inputs S3 raised the quartet score over
+S2 on 113, lowered it on one (1KP, by 1e-6), and took a median 1.1x the time
 (the paper's scale sweep up to 75,000 taxa: 0.97-1.16x). The exception is an
 input whose greedy consensus has large polytomies (few or poorly resolved gene
 trees on many taxa): S3 resolves them and its candidate set grows, e.g. 11x
 the S2 time on archaea (12,477 taxa, 52 gene trees; +1.1% quartet score). The
 `--recommend` estimate for S3 does not foresee this unless `--deep` builds S3.
-Why not S1 for saturated inputs: S1 found the same tree as S3 on all 72
-saturated benchmark inputs below 3,000 taxa, but on 6 of the 14 with 3,000 or
-more taxa S3 was 3-53 edges closer to the true tree. The gene trees can
+Why not S1 for saturated inputs: S1 found the same tree as S3 on 71 of the 72
+saturated benchmark inputs below 3,000 taxa (on the other, a 1.5e-8 lower
+score), saving at most 6.3 s, but on 6 of the 14 with 3,000 or more taxa S3 was
+3-53 edges closer to the true tree. The gene trees can
 contain every cluster of the species tree and still miss how a cluster splits
 into two children, which S1 takes only from single gene trees.
 
