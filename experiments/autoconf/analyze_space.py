@@ -12,9 +12,9 @@ polytomous trees before the parse-time refinement, version 2 after it).
 Then it reports
   * whether a broader space helped: RF(S1) - min(RF(S2), RF(S3)) on sets with a
     true reference, and the relative quartet-score gain on all sets;
-  * what the rule of SearchSpaceSelector chooses (saturated -> S1, else the broadest
-    mode, S3), and the outcome
-    (RF of the chosen space minus the best RF; time of the chosen space over S1);
+  * the outcome of the rule of SearchSpaceSelector (the broadest mode, S3; memory
+    is not limiting offline) and of the rule of builds before v9 (saturated -> S1,
+    else S3): RF of the chosen space minus the best RF, time over S1;
   * a shallow decision tree on interpretable features (u, missing fraction,
     genes per taxon, log n, polytomous share) that predicts "a broader space
     reduces RF by more than one edge", as a check on the hand-written rules;
@@ -27,8 +27,9 @@ import math
 import numpy as np
 import pandas as pd
 
-# The rule of SearchSpaceSelector (ModelCoefficients.U_SATURATED / MISSING_SATURATED):
-# saturated -> S1, otherwise the broadest mode (S3; memory is not limiting offline).
+# Saturation as SearchSpaceSelector reports it (ModelCoefficients.U_SATURATED /
+# MISSING_SATURATED). Builds before v9 chose S1 for saturated inputs; the rule now
+# is the broadest mode that fits (S3; memory is not limiting offline).
 U_SAT, MISS_SAT = 0.04, 0.05
 
 
@@ -77,6 +78,10 @@ def per_set(d):
 
 
 def rule(row):
+    return "S3"
+
+
+def old_rule(row):
     if row["u"] < U_SAT and row["miss"] < MISS_SAT:
         return "S1"
     return "S3"
@@ -99,25 +104,32 @@ def main():
         have["qs_gain"] = (have[["qs_S2", "qs_S3"]].max(axis=1) - have["qs_S1"]) / have["qs_S1"]
     have["t21"] = have["wall_S2"] / have["wall_S1"]
     have["t32"] = have.get("wall_S3") / have["wall_S2"] if "wall_S3" in have else np.nan
-    have["rule"] = have.apply(rule, axis=1)
-    have["rf_rule"] = [r[f"rf_{r['rule']}"] if not pd.isna(r.get(f"rf_{r['rule']}")) else r["rf_S2"]
-                       for _, r in have.iterrows()]
     have["rf_best"] = have[["rf_S1", "rf_S2", "rf_S3"]].min(axis=1)
-    have["rule_loss_edges"] = (have["rf_rule"] - have["rf_best"]) / have["edge"]
-    have["rule_time"] = [r[f"wall_{r['rule']}"] / r["wall_S1"] if not pd.isna(r.get(f"wall_{r['rule']}"))
-                         else np.nan for _, r in have.iterrows()]
+
+    def outcome(fn, tag):
+        pick = have.apply(fn, axis=1)
+        rf = [r[f"rf_{p}"] if not pd.isna(r.get(f"rf_{p}")) else r["rf_S2"] for p, (_, r) in zip(pick, have.iterrows())]
+        loss = (np.array(rf, dtype=float) - have["rf_best"].values) / have["edge"].values
+        t = [r[f"wall_{p}"] / r["wall_S1"] if not pd.isna(r.get(f"wall_{p}")) else np.nan
+             for p, (_, r) in zip(pick, have.iterrows())]
+        have[f"{tag}"] = pick.values
+        have[f"{tag}_loss_edges"] = loss
+        have[f"{tag}_time"] = t
+        tt = pd.Series(t, dtype=float)
+        print(f"{tag} outcome: RF loss vs best space (edges): max {np.nanmax(loss):.2f}, total {np.nansum(loss):.0f}, "
+              f"sets with loss > 1 edge: {int((loss > 1 + 1e-9).sum())}; time vs S1: median {tt.median():.2f}, "
+              f"max {tt.max():.2f}")
 
     pd.set_option("display.width", 250)
-    cols = ["host", "id", "n", "k", "u", "miss", "kn", "rf_S1", "rf_S2", "rf_S3", "gain_edges",
-            "t21", "rule", "rule_loss_edges", "rule_time"]
-    print(have.sort_values("u")[cols].to_string(index=False, float_format=lambda v: f"{v:.3g}"))
     print(f"\nsets: {len(have)}; broader space reduces RF by > 1 edge in {int(have['helps'].sum())}")
-    print("rule outcome: RF loss vs best space (edges): "
-          f"max {have['rule_loss_edges'].max():.2f}, sets with loss > 1 edge: "
-          f"{int((have['rule_loss_edges'] > 1 + 1e-9).sum())}; time vs S1: median "
-          f"{have['rule_time'].median():.2f}, max {have['rule_time'].max():.2f}")
+    outcome(rule, "rule")
+    outcome(old_rule, "old_rule")
+    cols = ["host", "id", "n", "k", "u", "miss", "kn", "rf_S1", "rf_S2", "rf_S3", "gain_edges",
+            "t21", "old_rule", "old_rule_loss_edges", "rule_loss_edges", "rule_time"]
+    print(have.sort_values("u")[cols].to_string(index=False, float_format=lambda v: f"{v:.3g}"))
     sat = have[(have["u"] < U_SAT) & (have["miss"] < MISS_SAT)]
-    print(f"saturated by the rule: {len(sat)} sets, broader helps in {int(sat['helps'].sum())}; "
+    print(f"saturated: {len(sat)} sets, broader helps in {int(sat['helps'].sum())} "
+          f"({int(sat[sat['n'] >= 3000]['helps'].sum())} of {int((sat['n'] >= 3000).sum())} with n >= 3000); "
           f"S2/S1 time {sat['t21'].min():.2f}-{sat['t21'].max():.2f}")
 
     try:

@@ -66,10 +66,12 @@ final class ModelCoefficients {
     // END GENERATED
 
     // ── Search space ──────────────────────────────────────────────────────
-    // Saturation: below both, S1 is used; otherwise the broadest mode that fits.
-    // In the benchmarks no complete input below u = 0.04 gained more than 1e-7
-    // in quartet score from a broader mode; from u = 0.045 on, inputs with 48 or
-    // more taxa did (up to 7%).
+    // Saturation, reported but not acted on (the automatic choice is the broadest
+    // mode that fits): below both, the gene trees contain most candidate
+    // clusters.  No complete input below u = 0.04 with fewer than 3,000 taxa
+    // gained more than one edge from a broader mode; 6 of 14 with 3,000 or more
+    // taxa did (3-53 edges).  From u = 0.05 on, a broader mode raised the
+    // quartet score of 136 of 195 complete inputs (by up to 15%).
     static final double U_SATURATED = 0.04;        // unseen-cluster mass N1/N
     static final double MISSING_SATURATED = 0.05;  // missing-data fraction
 

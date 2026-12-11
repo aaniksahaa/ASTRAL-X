@@ -10,23 +10,23 @@ import java.util.Locale;
  * machine's memory.
  *
  * <p>The rule is deliberately small, so that it can be stated in one line:
- * <ol>
- *   <li><b>Saturated input</b> (unseen-cluster mass below 0.04 and less than 5%
- *       missing data): S1.  The gene trees themselves already contain the
- *       candidate clusters; in the benchmarks (up to 2,000 taxa) the broader
- *       modes raised the quartet score of no such input by more than 1e-7, at
- *       1.1-1.7x the time.  At 25,000-75,000 taxa they changed the RF rate by at
- *       most 0.0003, at 3-5x the time.</li>
- *   <li><b>Unsaturated input</b>: the broadest mode that fits in memory, S3,
- *       else S2.  S3 raised the quartet score over S2 on 67 of 175 benchmark
- *       inputs, lowered it on none by more than 1e-6, and took a median 1.1x
- *       the time of S2.  It can take much longer when the greedy consensus of
- *       the gene trees has large polytomies (11x S2 on 12,477 archaeal taxa with
- *       52 gene trees, for a 1.1% higher quartet score).</li>
- *   <li>If neither fits: S1, with a note on how much memory S2 would need.</li>
- * </ol>
- * An optional time factor ({@code --auto-time-factor F}) additionally rejects a
- * broader mode whose predicted time exceeds F times that of S1.
+ * the broadest mode that fits in memory, S3, else S2, else S1 (with a note on
+ * how much memory the broader modes would need).  An optional time factor
+ * ({@code --auto-time-factor F}) additionally rejects a broader mode whose
+ * predicted time exceeds F times that of S1.
+ *
+ * <p>Why the broadest mode: S3 raised the quartet score over S2 on 67 of 175
+ * benchmark inputs, lowered it on none by more than 1e-6, and took a median
+ * 1.1x the time of S2.  It can take much longer when the greedy consensus of
+ * the gene trees has large polytomies (11x S2 on 12,477 archaeal taxa with 52
+ * gene trees, for a 1.1% higher quartet score).
+ *
+ * <p>The input profile still says whether the gene trees look saturated
+ * (unseen-cluster mass below 0.04 and less than 5% missing data).  Such inputs
+ * are reported, not narrowed: S1 found the same tree as the broader modes on
+ * most of them, but on 6 of 14 saturated benchmark inputs with 3,000 or more
+ * taxa a broader mode was 3-53 edges closer to the true tree (ASTRAL-MP's
+ * 10,000-taxon true gene trees: RF rate 0.0043 with S1, 0.0014 with S3).
  */
 public final class SearchSpaceSelector {
     private SearchSpaceSelector() {}
@@ -43,7 +43,7 @@ public final class SearchSpaceSelector {
 
     public static final class Decision {
         public final String chosen;          // S1 | S2 | S3
-        public final String confidence;      // clear | likely
+        public final String confidence;      // clear | likely | precautionary | forced
         public final String situation;       // saturated | unsaturated
         public final List<String> reasons;
         public final Option[] options;
@@ -91,30 +91,32 @@ public final class SearchSpaceSelector {
 
         List<String> why = new ArrayList<>();
         boolean saturated = u < ModelCoefficients.U_SATURATED && miss < ModelCoefficients.MISSING_SATURATED;
+        String conf;
         if (saturated) {
             why.add(String.format(Locale.ROOT, "unseen-cluster mass %.3f < %.2f and missing data %.1f%%: "
-                + "the gene trees already contain the candidate clusters", u,
-                ModelCoefficients.U_SATURATED, 100 * miss));
-            String conf = (u < ModelCoefficients.U_SATURATED / 2) ? "clear" : "likely";
-            return new Decision("S1", conf, "saturated", why, opts, usable);
+                + "the gene trees contain most candidate clusters, so S1 often finds the same tree in less time, "
+                + "but a broader mode still improved some large inputs of this kind "
+                + "(--search-space S1 trades that for time)", u, ModelCoefficients.U_SATURATED, 100 * miss));
+            conf = "precautionary";
+        } else {
+            List<String> causes = new ArrayList<>();
+            if (u >= ModelCoefficients.U_SATURATED)
+                causes.add(String.format(Locale.ROOT, "unseen-cluster mass %.3f >= %.2f", u, ModelCoefficients.U_SATURATED));
+            if (miss >= ModelCoefficients.MISSING_SATURATED)
+                causes.add(String.format(Locale.ROOT, "missing data %.1f%% >= %.0f%%", 100 * miss,
+                    100 * ModelCoefficients.MISSING_SATURATED));
+            why.add(String.join(", ", causes) + ": the gene trees may lack clusters of the species tree");
+            // Clear when far from the saturation boundary on either count.
+            conf = (u >= 2 * ModelCoefficients.U_SATURATED || miss >= 2 * ModelCoefficients.MISSING_SATURATED)
+                ? "clear" : "likely";
         }
+        String situation = saturated ? "saturated" : "unsaturated";
 
-        List<String> causes = new ArrayList<>();
-        if (u >= ModelCoefficients.U_SATURATED)
-            causes.add(String.format(Locale.ROOT, "unseen-cluster mass %.3f >= %.2f", u, ModelCoefficients.U_SATURATED));
-        if (miss >= ModelCoefficients.MISSING_SATURATED)
-            causes.add(String.format(Locale.ROOT, "missing data %.1f%% >= %.0f%%", 100 * miss,
-                100 * ModelCoefficients.MISSING_SATURATED));
-        why.add(String.join(", ", causes) + ": the gene trees may lack clusters of the species tree");
-        // Clear when far from the saturation boundary on either count.
-        String conf = (u >= 2 * ModelCoefficients.U_SATURATED || miss >= 2 * ModelCoefficients.MISSING_SATURATED)
-            ? "clear" : "likely";
-
-        if (o3.fits) return new Decision("S3", conf, "unsaturated", why, opts, usable);
+        if (o3.fits) return new Decision("S3", conf, situation, why, opts, usable);
         why.add("S3 " + notFit(o3, usable, timeFactor));
-        if (o2.fits) return new Decision("S2", conf, "unsaturated", why, opts, usable);
+        if (o2.fits) return new Decision("S2", conf, situation, why, opts, usable);
         why.add("S2 " + notFit(o2, usable, timeFactor));
-        return new Decision("S1", "forced", "unsaturated", why, opts, usable);
+        return new Decision("S1", "forced", situation, why, opts, usable);
     }
 
     /** Rough wall time of S2 relative to S1, fitted against the number of taxa. */

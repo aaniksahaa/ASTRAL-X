@@ -5,14 +5,17 @@ usage: compare_auto.py runs.tsv[.gz] ... [--out auto.tsv]
 
 For every (host, set) with a fully automatic run (S = auto, I = auto) and runs of
 the same set with explicit search spaces, it reports
-  * the choices (auto_S, auto_I) and whether auto_S follows the rule from the
-    logged profile (u < 0.04 and < 5% missing -> S1, else the broadest mode;
-    a narrower mode is accepted when the log says the broader one did not fit);
+  * the choices (auto_S, auto_I) and whether auto_S follows the rule: the
+    broadest mode, S3, unless it did not fit (then S2 or S1). With
+    --rule saturation, the rule of builds before v9 (u < 0.04 and < 5% missing
+    -> S1, else the broadest mode) is checked instead;
   * accuracy: quartet score of the auto run relative to the best score over
     S1-S3, and RF minus the best RF (in edges) where a reference exists;
   * time: wall time of the auto run relative to (a) the fastest run measured
     in the same search space and (b) the fastest run in S3.
 Runs with I = auto in Phase A count as measurements of the method they chose.
+When a set has several automatic runs (e.g. re-run with a newer build), the
+latest by start time is used.
 """
 import argparse
 import glob
@@ -35,8 +38,14 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("tables", nargs="+")
     ap.add_argument("--out")
+    ap.add_argument("--rule", choices=["broadest", "saturation"], default="broadest")
+    ap.add_argument("--host-alias", nargs="*", default=["bayzid-system-2=2kb"],
+                    help="old=new host names to merge (tables written under the machine's hostname)")
     a = ap.parse_args()
     d = load([p for t in a.tables for p in sorted(glob.glob(t))])
+    for kv in a.host_alias:
+        old, new = kv.split("=")
+        d["host"] = d["host"].replace(old, new)
     ok = d[d["exit"] == 0].copy()
     rows = []
     for (host, sid), g in ok.groupby(["host", "id"]):
@@ -44,18 +53,19 @@ def main():
         expl = g[g["S"].isin(["S1", "S2", "S3"])]
         if auto.empty or expl.empty:
             continue
-        r0 = auto.iloc[-1]
+        r0 = auto.sort_values("start_utc").iloc[-1] if "start_utc" in auto else auto.iloc[-1]
         S, I = r0.get("auto_S"), r0.get("auto_I")
         u, miss = r0.get("in_unseenMass"), r0.get("in_missingFraction")
         n = r0.get("in_n")
-        expected = "S1" if (u < U_SAT and miss < MISS_SAT) else "S3"
+        saturated = bool(u < U_SAT and miss < MISS_SAT)
+        expected = "S1" if (a.rule == "saturation" and saturated) else "S3"
         best_qs = expl["qscore"].max()
         best_rf = expl.groupby("S")["rf_fn"].median().min()
         t_same = expl[expl["S"] == S]["wall_s"].min() if isinstance(S, str) else np.nan
         t_s3 = expl[expl["S"] == "S3"]["wall_s"].min()
         edge = 1.0 / max(1.0, (n or 4) - 3)
         rows.append({
-            "host": host, "id": sid, "n": n, "u": u, "miss": miss,
+            "host": host, "id": sid, "n": n, "u": u, "miss": miss, "saturated": saturated,
             "auto_S": S, "auto_I": I, "rule_S": expected,
             "follows_rule": S == expected or (expected == "S3" and S in ("S2", "S1")),
             "narrowed": expected == "S3" and S in ("S2", "S1"),
@@ -71,7 +81,7 @@ def main():
         print("no automatic runs with explicit counterparts yet")
         return
     pd.set_option("display.width", 250)
-    cols = ["host", "id", "n", "u", "miss", "auto_S", "auto_I", "rule_S", "qs_rel", "rf_vs_best_edges",
+    cols = ["host", "id", "n", "u", "miss", "saturated", "auto_S", "auto_I", "rule_S", "qs_rel", "rf_vs_best_edges",
             "wall_auto", "time_vs_best_same_S", "time_vs_best_S3"]
     print(t.sort_values(["host", "id"])[cols].to_string(index=False, float_format=lambda v: f"{v:.4g}"))
     print(f"\n{len(t)} sets; auto_S as the rule says: {int((t.auto_S == t.rule_S).sum())}, "
