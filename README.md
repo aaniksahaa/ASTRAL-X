@@ -134,21 +134,23 @@ astralx -i /path/to/gene_trees.tre --recommend --json   # for scripts and agents
 `--recommend` parses the trees and builds the S1 candidate set, then stops; the
 method ranking for a broader search space is extrapolated from S1 unless
 `--deep` builds that space for exact work counts. The expected run time adds
-the predicted weight phase to the time measured up to it; for the modes that
-were not built it is only scaled by a rough ratio (marked `~`), which can be
-several times too low on large inputs, so use `--deep` when the time of a
-broader mode matters. Example
+the predicted weight phase to the time measured up to it. For the modes that
+were not built it is scaled by a rough ratio (marked `~`) and printed with the
+range that held for 80% of the benchmark inputs (0.65-1.5x the scaled time
+with complete gene trees, 0.33-2.7x with missing data). Outside that range it
+can be several times too low, e.g. for few gene trees on many taxa, so use
+`--deep` when the time of a broader mode matters. Example
 (angiosperms on a laptop with an RTX 3050 and 15 GB of RAM):
 
 ```
 Search space         -> S1   (unsaturated input; forced)
   why: unseen-cluster mass 0.698 >= 0.04, missing data 15.2% >= 5%: the gene trees may lack clusters of the species tree
-  why: S3 would need ~7.5 GB of memory, 6.1 GB usable
-  why: S2 would need ~7.1 GB of memory, 6.1 GB usable
+  why: S3 would need ~7.5 GB of memory, 6.6 GB usable
+  why: S2 would need ~7.1 GB of memory, 6.6 GB usable
   mode  memory (predicted)  time vs S1 (rough)  expected run time  fits
   S1    3.7 GB              1.0x                9.5 min            yes   <- chosen
-  S2    7.1 GB              2.1x                ~19.8 min          no
-  S3    7.5 GB              2.3x                ~21.8 min          no
+  S2    7.1 GB              2.2x                ~20.3 min          no
+  S3    7.5 GB              2.8x                ~26.3 min          no
   expected run time in S1: 11.6 s measured up to the weight phase + 9.3 min predicted weight phase + 150 ms for the remaining stages
   (S1 on incomplete gene trees can leave unresolved nodes, whose exact final scoring adds time not included in its estimate)
   (weight phase rough: the cost constants were not measured on this GPU class)
@@ -158,19 +160,21 @@ Intersection method  -> I3 postorder propagation   (clear; next best I2 is 3.1x 
 
 How the choices are made:
 
-- **Search space.** The deciding quantity is how completely the gene trees
-  cover the clusters of the species tree. ASTRAL-X estimates it by the share of
-  gene-tree clusters seen in only one tree (Good-Turing unseen mass u),
-  together with the missing-data fraction. Saturated inputs (u < 0.04 and less
-  than 5% missing data) get S1: in the benchmarks, broader spaces raised the
-  quartet score of no such input by more than 1e-7, at 1.1-1.7x the time. All other inputs
-  get the broadest mode whose memory (an n x n similarity matrix) fits, S3 and
-  otherwise S2, with a note. S3 raised the score over S2 on 38% of the benchmark
-  inputs and usually costs about 1.1x the time of S2, but resolving the
-  polytomies of a poorly resolved gene-tree consensus can make it much slower:
-  11x S2 on the archaeal GTDB dataset (12,477 taxa, 52 gene trees), where it
-  also raised the quartet score by 1.1%. Pass `--search-space S2` if that time
-  matters more than the score.
+- **Search space.** The broadest mode whose memory (an n x n similarity
+  matrix) fits: S3, otherwise S2, otherwise S1, with a note on what the
+  broader modes would need. S3 raised the quartet score over S2 on 38% of the
+  benchmark inputs, lowered it on none by more than 1e-6, and usually costs
+  about 1.1x the time of S2. Resolving the polytomies of a poorly resolved
+  gene-tree consensus can make it much slower: 11x S2 on the archaeal GTDB
+  dataset (12,477 taxa, 52 gene trees), where it also raised the quartet score
+  by 1.1%. Pass `--search-space S2` if that time matters more than the score.
+  The report also says how completely the gene trees cover the clusters of the
+  species tree, estimated by the share of gene-tree clusters seen in only one
+  tree (Good-Turing unseen mass u) and the missing-data fraction. For
+  saturated inputs (u < 0.04 and less than 5% missing data) S1 is often as
+  good and faster (1.5x faster at the median), but not always: on the 10,000-taxon
+  ASTRAL-MP true gene trees (u = 0.003) S3 had an RF rate of 0.0014 against
+  0.0043 for S1. `--search-space S1` trades that risk for time.
 - **Intersection method.** Each method's time is predicted from its dominant
   operation count on the actual candidates (the complexity analysis of the
   paper), with constants measured per device; resident data that would not fit
@@ -181,7 +185,8 @@ How the choices are made:
 Explicit `--search-space S1|S2|S3` and `--intersection-method I1|I2|I3|I4`
 always take precedence, as do the individual search controls listed by
 `astralx --help`. `--auto-time-factor F` keeps the automatic search space from
-choosing a mode predicted to take more than F times as long as S1.
+choosing a mode predicted to take more than F times as long as S1 (by the
+rough ratio, which is the median of a wide range).
 
 An agent skill with the same knowledge, written for coding agents that set up
 ASTRAL-X runs, is in [`skills/astralx-configure`](skills/astralx-configure/SKILL.md).

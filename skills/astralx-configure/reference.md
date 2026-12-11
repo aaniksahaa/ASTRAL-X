@@ -59,7 +59,8 @@ to the published tree on biological data) by unseen-cluster mass u:
 
 | Input | u | Missing | RF S1 / S2 / S3 | Time S2 / S1 |
 |---|---|---|---|---|
-| 27 simulated sets, complete trees | < 0.06 | 0 | identical in all | 1.2-1.7 (u < 0.04), 2.1-2.4 (u ~ 0.06) |
+| 72 simulated sets, complete trees, < 3,000 taxa | < 0.04 | 0 | identical in all | 1.1-2.2 |
+| ASTRAL-MP 10,000 taxa, 1,000 true gene trees (3 replicates) | 0.003 | 0 | 0.0036-0.0044 / 0.0012-0.0020 / 0.0011-0.0018 | 2.5-2.7 |
 | SimPhy, 1000 taxa, 250 genes | 0.09 | 0 | 0.071 / 0.024 / 0.023 | 1.6 |
 | SimPhy very high ILS, 1000 taxa, 200 genes | 0.21-0.25 | 0 | 0.075-0.163 / 0.036-0.060 / 0.036-0.053 | 1.6 |
 | Balanced species tree, short branches | 0.28 | 0 | 0.10-0.21 / 0 / 0 | 2.5-2.8 |
@@ -69,36 +70,45 @@ to the published tree on biological data) by unseen-cluster mass u:
 | Angiosperms | 0.70 | 0.15 | 0.375 / 0.160 / - | 8.0 |
 | Avian-48 (14,446 genes) | 0.43 | 0.03 | 0.156 / 0.178 / 0.178 | 8.5 |
 
-Readings: saturated inputs (u below 0.04, complete trees) gain nothing from
-broader spaces; missing data is the strongest reason for S2/S3 (and S2 can be
+Readings: missing data is the strongest reason for S2/S3 (and S2 can be
 faster than S1 there). On avian-48 the RF to the published tree is one edge
 worse with S2/S3, but that tree was inferred by ASTRAL with its own search
 space; by the objective S2/S3 are better (quartet score 1.231993e9 vs
 1.229263e9, +0.22%). Biological RF values measure agreement with a published
 tree, not accuracy.
 
-Quartet-score gain of the broader spaces by u, on 203 benchmark inputs with
-less than 5% missing data (one machine per input):
+Quartet-score gain of the broader spaces by u, on 292 distinct benchmark
+inputs with less than 5% missing data (RTX 3070 and RTX 4090):
 
-| u | inputs | gained score | largest gain |
+| u | inputs | gained > 1e-6 | largest gain |
 |---|---|---|---|
-| < 0.04 | 53 | 1 (by 1.5e-8) | 1.5e-8 |
-| 0.04-0.05 | 7 | 1 | 1.6% (ASTRAL-II 500 taxa, 5 edges) |
-| 0.05-0.12 | 41 | 12 | 7.4% (48 edges) |
-| >= 0.12 | 102 | 83 | 15.5% |
+| < 0.04 | 86 | 6 | 4.2% (ASTRAL-MP 10k true gene trees) |
+| 0.04-0.05 | 11 | 1 | 1.6% (ASTRAL-II 500 taxa) |
+| 0.05-0.12 | 67 | 28 | 10.1% (SimPhy 20,000 taxa, 200 genes) |
+| >= 0.12 | 128 | 108 | 15.5% (201 taxa, 50 genes) |
 
-Inputs with 11-37 taxa did not gain up to u = 0.12 (they also run in about a
-second either way). Hence the saturation threshold u < 0.04.
+All six gains below u = 0.04 were on inputs with 3,000 or more taxa (6 of 14
+such inputs; 3-53 edges closer to the true tree): ASTRAL-MP 10,000-taxon true
+gene trees (RF 0.0036-0.0044 with S1, 0.0011-0.0018 with S3), SimPhy 3,000 taxa
+with 200 genes (53 edges) and 5,000 taxa with 1,000 genes (3 and 5 edges). None
+of the 72 saturated inputs below 3,000 taxa gained. Saturation of the clusters
+does not imply saturation of the transitions: S1 takes how a cluster splits
+into two children only from single gene trees.
 
-Policies compared on 175 inputs of one grid (RTX 3070; mean RF to the true or
-reference tree, time relative to S1):
+Policies compared on 340 distinct inputs with a true or reference tree and
+all three modes measured (mean RF; time relative to S1; inputs more than one
+edge worse than always-S3, and than the best of the three):
 
-| Policy | Mean RF | Median time | Inputs > 1 edge worse than always-S3 |
-|---|---|---|---|
-| always S1 | 0.217 | 1.00 | 92 |
-| always S2 | 0.097 | 1.30 | 50 |
-| always S3 | 0.083 | 1.47 | 0 |
-| saturated -> S1, else S3 (the rule) | 0.083 | 1.44 | 1 |
+| Policy | Mean RF | Median time | > 1 edge worse than S3 | > 1 edge worse than best |
+|---|---|---|---|---|
+| always S1 | 0.212 | 1.00 | 180 | 180 |
+| always S2 | 0.065 | 1.37 | 80 | 81 |
+| always S3 (the rule, fits permitting) | 0.054 | 1.68 | 0 | 6 |
+| saturated -> S1, else S3 (rule before v9) | 0.054 | 1.46 | 6 | 12 |
+
+The six inputs where S3 was more than one edge from the best are estimated
+gene trees on which S2 or S1 landed nearer the true tree with an equal or lower
+quartet score (at most 6 edges); no rule based on the input can foresee them.
 
 S3 vs S2: S3 raised the quartet score on 67 of 175 inputs, lowered it on none
 (on 1KP elsewhere, by 1e-6, because polytomies are refined for inference but

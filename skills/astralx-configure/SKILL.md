@@ -47,9 +47,9 @@ Method choices are safe to leave on auto: they never change the result.
 
 | Search space | Candidates | Extra cost | Pays off when |
 |---|---|---|---|
-| S1 tree-local | Clusters and transitions of the gene trees themselves (plus full-taxon complements for incomplete trees) | baseline | Many genes per taxon, little missing data: the trees already contain the species tree's clusters |
-| S2 cross-tree-augmented | S1 + clusters of the completed gene trees and a UPGMA guide tree; transitions between any disjoint candidate pair whose union is a candidate | n x n similarity matrix (memory); 1.1-1.7x S1 time when saturated, 2-4x when not | Missing taxa; high discordance; candidates absent from individual trees |
-| S3 expanded | S2 + consensus-guided expansion and further transitions | about the memory of S2; median 1.1x S2 time, but up to 11x when the gene-tree consensus has large polytomies (few gene trees on many taxa, see below) | Any unsaturated input: it raised the quartet score over S2 on 38% of benchmark inputs |
+| S1 tree-local | Clusters and transitions of the gene trees themselves (plus full-taxon complements for incomplete trees) | baseline | Saturated inputs when time matters: often the same tree as S3, but not always (see below). Never chosen automatically unless S2/S3 do not fit |
+| S2 cross-tree-augmented | S1 + clusters of the completed gene trees and a UPGMA guide tree; transitions between any disjoint candidate pair whose union is a candidate | n x n similarity matrix (memory); S1 time x 1.1-2.2 when saturated below 3,000 taxa, x 1.8-3.8 above; x 1.2-3.2 for most other complete inputs; often faster than S1 with missing data (x 0.3-1.9) | Missing taxa; high discordance; candidates absent from individual trees |
+| S3 expanded | S2 + consensus-guided expansion and further transitions | about the memory of S2; median 1.1x S2 time, but up to 11x when the gene-tree consensus has large polytomies (few gene trees on many taxa, see below) | The default whenever it fits: it raised the quartet score over S2 on 38% of benchmark inputs and lowered it on none by more than 1e-6 |
 
 | Method | Dominant work (per candidate) | Strong when | Weak when |
 |---|---|---|---|
@@ -69,7 +69,9 @@ Method choices are safe to leave on auto: they never change the result.
   space. Large u: either undersampling (few genes, high discordance, missing
   data) or gene-tree estimation error (noisy trees each contribute unique
   clusters). In the benchmarks a broader space found a better-scoring tree in
-  both cases (see the avian example below).
+  both cases (see the avian example below). Small u does not guarantee that
+  S1 is enough: transitions, not only clusters, can be missing (see "Very
+  large, saturated inputs").
 - `search_space.options[]`: predicted peak host memory and rough time relative
   to S1 for each mode, and whether it fits the usable memory (90% of the
   smaller of the JVM heap and free RAM). `expected_time_s` is the expected run
@@ -77,7 +79,10 @@ Method choices are safe to leave on auto: they never change the result.
   measured up to the weight phase plus the predicted weight phase plus a small
   allowance for the rest (`search_space.expected_time` gives the parts); for
   the other modes (`expected_time_scaled: true`) it is scaled by the rough
-  ratio. It is rough when the GPU class has no measured constants, and it
+  ratio, and `expected_time_range_s` gives the range that held for 80% of the
+  benchmark inputs (0.65-1.5x the scaled time with complete gene trees,
+  0.33-2.7x with 5% or more missing data; for a built mode the range is the
+  value itself). It is rough when the GPU class has no measured constants, and it
   leaves out the exact scoring of unresolved nodes that S1 can produce on
   incomplete gene trees. Scaled values are the weak spot: in the benchmarks
   they were within 25% for only about half of the inputs, and on large
@@ -89,14 +94,19 @@ Method choices are safe to leave on auto: they never change the result.
   GPU/host memory, and a note when a method is slowed or falls back to CPU.
   `confidence`: `clear` (runner-up predicted >= 2x slower), `likely`
   (>= 1.25x), `close call` (either is fine).
+- `search_space.situation` and `confidence`: `unsaturated` inputs get `clear`
+  (u >= 0.08 or >= 10% missing data) or `likely` (nearer the boundary): a
+  broader mode is expected to matter. `saturated` inputs get `precautionary`:
+  S3 is chosen because it is never worse, although S1 often gives the same
+  tree faster. `forced` means S2 and S3 did not fit.
 
 ## How the automatic choices are made
 
-**Search space** (decided right after parsing):
-1. u < 0.04 and missing data < 5%: S1 (saturated).
-2. Otherwise (unsaturated): the broadest mode that fits in memory, S3, else S2,
-   else S1. The report says how much memory a broader mode would need.
-`--auto-time-factor F` also rejects modes predicted to take more than F x S1.
+**Search space** (decided right after parsing): the broadest mode that fits in
+memory (90% of the smaller of the JVM heap and free RAM), S3, else S2, else S1.
+The report says how much memory a broader mode would need.
+`--auto-time-factor F` also rejects modes predicted (by the rough ratio) to
+take more than F x S1.
 Why S3 rather than S2: on 175 benchmark inputs S3 raised the quartet score over
 S2 on 67, never lowered it by more than 1e-6, and took a median 1.1x the time
 (the paper's scale sweep up to 75,000 taxa: 0.97-1.16x). The exception is an
@@ -104,6 +114,11 @@ input whose greedy consensus has large polytomies (few or poorly resolved gene
 trees on many taxa): S3 resolves them and its candidate set grows, e.g. 11x
 the S2 time on archaea (12,477 taxa, 52 gene trees; +1.1% quartet score). The
 `--recommend` estimate for S3 does not foresee this unless `--deep` builds S3.
+Why not S1 for saturated inputs: S1 found the same tree as S3 on all 72
+saturated benchmark inputs below 3,000 taxa, but on 6 of the 14 with 3,000 or
+more taxa S3 was 3-53 edges closer to the true tree. The gene trees can
+contain every cluster of the species tree and still miss how a cluster splits
+into two children, which S1 takes only from single gene trees.
 
 **Intersection method** (decided at the start of each weight computation,
 when the candidates are known exactly): predicted time = a + b|Y| + r_m x
@@ -125,10 +140,14 @@ their CPU fallback. Fastest wins; within 10% of the fastest, prefix sums is kept
   On angiosperms S3 took 2.1x and on archaea (12,477 taxa, 52 genes) 11x the
   S2 time, for +0.8% and +1.1% quartet score. If the user has a time budget, say so and offer S2, or measure with
   `--recommend --deep`.
-- **Very large, saturated inputs** (e.g. 25,000-75,000 taxa with 1,000 genes,
-  u ~ 0.007): S1. In the paper's sweep S2 changed the RF rate by at most 0.0003
-  there, at 3-5x the time and 30-70 GB more memory. If the user wants the
-  broadest search regardless, say so and pass `--search-space S3`.
+- **Very large, saturated inputs** (e.g. 10,000-75,000 taxa with 1,000 genes,
+  u < 0.01): auto picks S3 if it fits. S1 is the fast alternative, and whether
+  it costs accuracy depends on the data. On the paper's 10,000-taxon ASTRAL-MP
+  true gene trees (u = 0.003) S3 had an RF rate of 0.0014 against 0.0043 for S1,
+  at about 3x the time (100 s vs 31 s). In the paper's moderate-ILS sweep at
+  25,000-75,000 taxa S2 changed the RF rate by at most 0.0003, at 3-5x the
+  time and 30-70 GB more memory. If the user has a time or memory budget, say
+  this and offer `--search-space S1`; otherwise keep S3.
 - **Many genes, few taxa** (e.g. avian-48: 14,446 genes x 48 taxa): u is high
   (0.43) because estimated gene trees are noisy. S2/S3 raised the quartet score
   by 0.22% over S1 (and moved one edge away from the published tree, which was
