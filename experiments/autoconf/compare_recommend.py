@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Check --recommend against the automatic runs it describes.
 
-usage: compare_recommend.py --rec GRID_DIR --auto GRID_DIR [--rec ... --auto ...] [--out t.tsv]
+usage: compare_recommend.py --rec GRID_DIR --auto GRID_DIR[,GRID_DIR...] [--rec ... --auto ...] [--out t.tsv]
 
 GRID_DIR is a grid.sh output directory. In --rec directories each run used
 `--recommend --json` (with or without --deep); in --auto directories each run used
 `--search-space auto --intersection-method auto`. Runs are matched by set id
-(runs/<id>/auto-auto/). For every set with both, it reports
+(runs/<id>/auto-auto/). Several --auto directories can be given for one --rec
+directory, separated by commas: the first one that has the set is used (for example
+the re-runs of a new build first, then the older runs). For every set with both, it
+reports
   * agreement: the search space and the intersection method in the report versus
     the ones the automatic run chose (the run's first weight phase);
   * time: the report's expected run time of the chosen search space versus the
@@ -95,8 +98,10 @@ def main():
     if len(a.rec) != len(a.auto):
         sys.exit("give one --auto directory per --rec directory")
     rows = []
-    for rec_dir, auto_dir in zip(a.rec, a.auto):
-        auto = runs(auto_dir)
+    for rec_dir, auto_dirs in zip(a.rec, a.auto):
+        auto = {}
+        for auto_dir in reversed(auto_dirs.split(",")):
+            auto.update(runs(auto_dir))
         for sid, d in sorted(runs(rec_dir).items()):
             if sid not in auto:
                 continue
@@ -110,7 +115,7 @@ def main():
             et = opt.get(chosen, {}).get("expected_time_s")
             rng = opt.get(chosen, {}).get("expected_time_range_s") or [None, None]
             rows.append({
-                "rec": rec_dir, "id": sid, "n": rep["input"]["taxa"], "k": rep["input"]["gene_trees"],
+                "rec": rec_dir, "auto": os.path.dirname(os.path.dirname(os.path.dirname(auto[sid]))), "id": sid, "n": rep["input"]["taxa"], "k": rep["input"]["gene_trees"],
                 "poly": rep["input"]["polytomous_trees"] > 0,
                 "built": ss["expected_time"]["built_search_space"],
                 "S_rec": chosen, "S_run": S_run, "I_rec": rep["intersection_method"]["chosen"], "I_run": I_run,
