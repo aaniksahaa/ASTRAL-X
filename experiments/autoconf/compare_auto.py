@@ -27,7 +27,7 @@ U_SAT, MISS_SAT = 0.04, 0.05
 
 
 def load(paths):
-    d = pd.concat([pd.read_csv(p, sep="\t", low_memory=False) for p in paths], ignore_index=True)
+    d = pd.concat([pd.read_csv(p, sep="\t", low_memory=False).assign(table=p) for p in paths], ignore_index=True)
     for c in ("exit", "wall_s", "qscore", "rf_fn", "in_unseenMass", "in_missingFraction", "in_n"):
         if c in d:
             d[c] = pd.to_numeric(d[c], errors="coerce")
@@ -39,10 +39,14 @@ def main():
     ap.add_argument("tables", nargs="+")
     ap.add_argument("--out")
     ap.add_argument("--rule", choices=["broadest", "saturation"], default="broadest")
+    ap.add_argument("--auto-tables", nargs="*", default=[],
+                    help="take the automatic runs of a set from these tables when they have one "
+                         "(e.g. re-runs with a newer build); explicit runs come from all tables")
     ap.add_argument("--host-alias", nargs="*", default=["bayzid-system-2=2kb"],
                     help="old=new host names to merge (tables written under the machine's hostname)")
     a = ap.parse_args()
-    d = load([p for t in a.tables for p in sorted(glob.glob(t))])
+    pref = {p for t in a.auto_tables for p in glob.glob(t)}
+    d = load(sorted({p for t in list(a.tables) + list(a.auto_tables) for p in glob.glob(t)}))
     for kv in a.host_alias:
         old, new = kv.split("=")
         d["host"] = d["host"].replace(old, new)
@@ -50,6 +54,8 @@ def main():
     rows = []
     for (host, sid), g in ok.groupby(["host", "id"]):
         auto = g[(g["S"] == "auto") & (g["I"] == "auto")]
+        if pref and auto["table"].isin(pref).any():
+            auto = auto[auto["table"].isin(pref)]
         expl = g[g["S"].isin(["S1", "S2", "S3"])]
         if auto.empty or expl.empty:
             continue

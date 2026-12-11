@@ -108,13 +108,19 @@ def main():
             opt = {o["mode"]: o for o in ss["options"]}
             chosen = ss["chosen"]
             et = opt.get(chosen, {}).get("expected_time_s")
+            rng = opt.get(chosen, {}).get("expected_time_range_s") or [None, None]
             rows.append({
                 "rec": rec_dir, "id": sid, "n": rep["input"]["taxa"], "k": rep["input"]["gene_trees"],
                 "poly": rep["input"]["polytomous_trees"] > 0,
                 "built": ss["expected_time"]["built_search_space"],
                 "S_rec": chosen, "S_run": S_run, "I_rec": rep["intersection_method"]["chosen"], "I_run": I_run,
                 "measured_in_built": not opt.get(chosen, {}).get("expected_time_scaled", True),
-                "expected_s": et, "run_s": t_run, "run_wall_s": wall_seconds(os.path.join(auto[sid], "time.txt")),
+                "expected_s": et, "expected_lo_s": rng[0], "expected_hi_s": rng[1],
+                "expected_S1_s": opt.get("S1", {}).get("expected_time_s"),
+                "after_s": ss["expected_time"].get("after_weight_phase_s"),
+                "miss": rep["input"].get("missing_fraction"), "situation": ss.get("situation"),
+                "conf_S": ss.get("confidence"), "conf_I": rep["intersection_method"].get("confidence"),
+                "run_s": t_run, "run_wall_s": wall_seconds(os.path.join(auto[sid], "time.txt")),
                 "rec_wall_s": wall_seconds(os.path.join(d, "time.txt")),
             })
     if not rows:
@@ -138,9 +144,17 @@ def main():
         within = sum(abs(math.log(x)) < math.log(1.25) for x in rs) / len(rs)
         print(f"\n{tag}: {len(g)} sets; run/expected median {rs[len(rs) // 2]:.3f}, "
               f"min {rs[0]:.3f}, max {rs[-1]:.3f}; within 1.25x: {within:.0%}")
+        if tag == "scaled from S1":
+            rr = [r for r in g if r["expected_lo_s"] is not None]
+            if rr:
+                inside = sum(r["expected_lo_s"] <= r["run_s"] <= r["expected_hi_s"] for r in rr)
+                print(f"  inside the printed range: {inside}/{len(rr)}")
     nS = sum(r["S_rec"] == r["S_run"] for r in rows)
     nI = sum(r["I_rec"] == r["I_run"] for r in rows)
     print(f"agreement with the automatic run: search space {nS}/{len(rows)}, method {nI}/{len(rows)}")
+    off = [r for r in rows if r["I_rec"] != r["I_run"]]
+    if off:
+        print("method differs on: " + ", ".join(f"{r['id']} ({r['conf_I']})" for r in off))
     if a.out:
         keys = list(rows[0].keys())
         with open(a.out, "w") as f:

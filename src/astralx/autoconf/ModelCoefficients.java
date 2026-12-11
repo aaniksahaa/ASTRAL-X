@@ -84,10 +84,18 @@ final class ModelCoefficients {
     static final double S2_PAIR_BYTES_PACKED = 12;     // larger n: packed triangles
     static final double S2_PAIR_BYTES_COMPLETION = 4;  // int n x n nearest-neighbour rows
     // Rough time of S2 and S3 relative to S1 (for reports and --auto-time-factor):
-    // S2/S1 = 1 + C * n^E, fitted on 229 complete-input benchmarks (median
-    // predicted/observed 1.01, 10-90% 0.74-1.16); S3/S2 = median of 197 inputs.
-    static final double S2_TIME_C = 0.139, S2_TIME_EXP = 0.225;
-    static final double S3_OVER_S2 = 1.1;
+    // ratio = C * n^E * exp(M * missing fraction), fitted on the time up to the
+    // end of the weight phase of 380 benchmark inputs (experiments/autoconf/
+    // fit_ratios.py; RTX 3070 and RTX 4090). With each dataset family held out,
+    // observed / predicted S3 time had a 10%-90% range of 0.66-1.51 on complete
+    // inputs and 0.35-2.7 on inputs with 5% or more missing data (S2: 0.74-1.52
+    // and 0.33-2.3). --recommend prints scaled estimates with these ranges.
+    // Missing data lowers the ratios: S1 handles incomplete gene trees with
+    // full-taxon complements, which can make it slower than S2/S3.
+    static final double S2_TIME_C = 1.155, S2_TIME_EXP = 0.0862, S2_TIME_MISS = -1.10;
+    static final double S3_TIME_C = 1.271, S3_TIME_EXP = 0.1064, S3_TIME_MISS = -1.26;
+    static final double SCALED_LO_COMPLETE = 0.65, SCALED_HI_COMPLETE = 1.5;
+    static final double SCALED_LO_INCOMPLETE = 0.33, SCALED_HI_INCOMPLETE = 2.7;
 
     // Expected run time in --recommend: the measured time up to the weight phase,
     // plus the predicted weight phase, plus the stages after it. Those take about

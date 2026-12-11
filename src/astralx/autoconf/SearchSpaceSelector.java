@@ -80,8 +80,8 @@ public final class SearchSpaceSelector {
         long usable = usableBytes(hw);
         long s1 = s1Bytes(p);
         long extra = broaderModeExtraBytes(p.n, p.incompleteTrees > 0);
-        double r2 = s2TimeRatio(p.n);
-        double r3 = r2 * ModelCoefficients.S3_OVER_S2;
+        double r2 = s2TimeRatio(p.n, miss);
+        double r3 = Math.max(r2, s3TimeRatio(p.n, miss));
         Option o1 = new Option("S1", s1, 1.0, s1 <= usable);
         Option o2 = new Option("S2", s1 + extra, r2, s1 + extra <= usable
                                && (timeFactor <= 0 || r2 <= timeFactor));
@@ -119,9 +119,23 @@ public final class SearchSpaceSelector {
         return new Decision("S1", "forced", situation, why, opts, usable);
     }
 
-    /** Rough wall time of S2 relative to S1, fitted against the number of taxa. */
-    static double s2TimeRatio(int n) {
-        return 1.0 + ModelCoefficients.S2_TIME_C * Math.pow(Math.max(n, 4), ModelCoefficients.S2_TIME_EXP);
+    /** Rough time of S2 relative to S1, from the number of taxa and the missing-data fraction. */
+    static double s2TimeRatio(int n, double missing) {
+        return ModelCoefficients.S2_TIME_C * Math.pow(Math.max(n, 4), ModelCoefficients.S2_TIME_EXP)
+            * Math.exp(ModelCoefficients.S2_TIME_MISS * missing);
+    }
+
+    /** Rough time of S3 relative to S1, from the number of taxa and the missing-data fraction. */
+    static double s3TimeRatio(int n, double missing) {
+        return ModelCoefficients.S3_TIME_C * Math.pow(Math.max(n, 4), ModelCoefficients.S3_TIME_EXP)
+            * Math.exp(ModelCoefficients.S3_TIME_MISS * missing);
+    }
+
+    /** 10%-90% range of observed / scaled time in the benchmarks (low, high factors). */
+    public static double[] scaledRange(double missing) {
+        return missing < ModelCoefficients.MISSING_SATURATED
+            ? new double[] { ModelCoefficients.SCALED_LO_COMPLETE, ModelCoefficients.SCALED_HI_COMPLETE }
+            : new double[] { ModelCoefficients.SCALED_LO_INCOMPLETE, ModelCoefficients.SCALED_HI_INCOMPLETE };
     }
 
     private static String notFit(Option o, long usable, double timeFactor) {

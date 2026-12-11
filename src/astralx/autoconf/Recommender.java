@@ -51,9 +51,11 @@ public final class Recommender {
     static final class Expected {
         final double setupS, weightS, afterS;   // built space: measured, predicted, allowance
         final double[] totalS;                  // per search-space option (seconds)
+        final double[] loS, hiS;                // 10%-90% range for scaled options (= totalS when built)
 
-        Expected(double setupS, double weightS, double afterS, double[] totalS) {
+        Expected(double setupS, double weightS, double afterS, double[] totalS, double[] loS, double[] hiS) {
             this.setupS = setupS; this.weightS = weightS; this.afterS = afterS; this.totalS = totalS;
+            this.loS = loS; this.hiS = hiS;
         }
     }
 
@@ -64,12 +66,17 @@ public final class Recommender {
         double core = setupS + weightS;
         double rBuilt = 1.0;
         for (SearchSpaceSelector.Option o : s.options) if (o.code.equals(built)) rBuilt = o.timeVsS1;
-        double[] total = new double[s.options.length];
+        double[] band = SearchSpaceSelector.scaledRange(p.missingFraction);
+        double[] total = new double[s.options.length], lo = new double[total.length], hi = new double[total.length];
         for (int i = 0; i < total.length; i++) {
             SearchSpaceSelector.Option o = s.options[i];
-            total[i] = (o.code.equals(built) ? core : core * o.timeVsS1 / rBuilt) + after;
+            boolean same = o.code.equals(built);
+            double c = same ? core : core * o.timeVsS1 / rBuilt;
+            total[i] = c + after;
+            lo[i] = (same ? c : c * band[0]) + after;
+            hi[i] = (same ? c : c * band[1]) + after;
         }
-        return new Expected(setupS, weightS, after, total);
+        return new Expected(setupS, weightS, after, total, lo, hi);
     }
 
     /** Human-readable duration: 850 ms, 3.4 s, 2.5 min, 1.3 h. */
@@ -120,9 +127,17 @@ public final class Recommender {
         if (!m.fitted)
             o.println(gpu ? "  (weight phase rough: the cost constants were not measured on this GPU class)"
                           : "  (weight phase rough: the CPU cost constants are provisional)");
-        if (!exact)
-            o.printf(Locale.ROOT, "  (~ scaled from %s by the rough time ratio; --deep builds %s and measures it)%n",
-                built, s.chosen);
+        if (!exact) {
+            int ci = 0;
+            for (int i = 0; i < s.options.length; i++) if (s.options[i].code.equals(s.chosen)) ci = i;
+            double[] band = SearchSpaceSelector.scaledRange(p.missingFraction);
+            o.printf(Locale.ROOT, "  (~ scaled from %s by the rough time ratio: %s likely takes %s-%s; in the benchmarks"
+                + " 80%% of runs took %.2f-%.1fx the scaled time%s, and few gene trees on many taxa can take"
+                + " much longer; --deep builds %s and measures it)%n", built, s.chosen, fmtSeconds(t.loS[ci]),
+                fmtSeconds(t.hiS[ci]), band[0], band[1],
+                p.missingFraction < ModelCoefficients.MISSING_SATURATED ? "" : " with this much missing data",
+                s.chosen);
+        }
         o.println();
         o.printf(Locale.ROOT, "Intersection method  -> %s %s   (%s)%n",
             m.chosen.code(), CostModel.NAME[m.chosen.method], m.marginText());
@@ -171,7 +186,9 @@ public final class Recommender {
             b.append("{"); kv(b, "mode", op.code); b.append(", "); kv(b, "peak_host_bytes", op.peakBytes);
             b.append(", "); kv(b, "time_vs_s1", op.timeVsS1); b.append(", ");
             kv(b, "expected_time_s", t.totalS[i]); b.append(", ");
-            kv(b, "expected_time_scaled", !op.code.equals(built)); b.append(", "); kv(b, "fits", op.fits); b.append("}");
+            kv(b, "expected_time_scaled", !op.code.equals(built)); b.append(", ");
+            b.append("\"expected_time_range_s\": ["); num(b, t.loS[i]); b.append(", "); num(b, t.hiS[i]); b.append("], ");
+            kv(b, "fits", op.fits); b.append("}");
         }
         b.append("], \"expected_time\": {");
         kv(b, "built_search_space", built); b.append(", ");
@@ -207,6 +224,10 @@ public final class Recommender {
         if (v instanceof String s) str(b, s);
         else if (v instanceof Double d) b.append(Double.isFinite(d) ? String.format(Locale.ROOT, "%.6g", d) : "null");
         else b.append(v);
+    }
+
+    private static void num(StringBuilder b, double d) {
+        b.append(Double.isFinite(d) ? String.format(Locale.ROOT, "%.6g", d) : "null");
     }
 
     private static void str(StringBuilder b, String s) {

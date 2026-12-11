@@ -30,9 +30,12 @@ public final class CostModelTest {
         check(CostModel.prefixPenalty(15000, 90, ref) < ref.psGlobal, "15000 leaves on 9.0: still shared");
         check(CostModel.prefixPenalty(500, 89, ref) == 1.0, "small trees: no slowdown");
 
-        double r1k = SearchSpaceSelector.s2TimeRatio(1000), r75k = SearchSpaceSelector.s2TimeRatio(75000);
-        check(r1k > 1.6 && r1k < 1.7, "S2/S1 time at 1,000 taxa ~1.66");
-        check(r75k > 2.6 && r75k < 2.8 && r75k > r1k, "S2/S1 time at 75,000 taxa ~2.7");
+        double r1k = SearchSpaceSelector.s2TimeRatio(1000, 0), r75k = SearchSpaceSelector.s2TimeRatio(75000, 0);
+        check(r1k > 2.0 && r1k < 2.2, "S2/S1 time at 1,000 taxa ~2.1");
+        check(r75k > 2.9 && r75k < 3.2 && r75k > r1k, "S2/S1 time at 75,000 taxa ~3.0");
+        double s3 = SearchSpaceSelector.s3TimeRatio(1000, 0), s3m = SearchSpaceSelector.s3TimeRatio(1000, 0.5);
+        check(s3 > 2.5 && s3 < 2.8 && s3 > r1k, "S3/S1 time at 1,000 taxa ~2.65, above S2");
+        check(s3m < 0.6 * s3, "missing data lowers the ratio");
         System.out.println("Cost model device arithmetic: PASS");
     }
 
