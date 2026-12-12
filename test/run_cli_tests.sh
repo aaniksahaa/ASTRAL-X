@@ -84,16 +84,16 @@ bash "${ROOT}/test/test_phylogeny_data_dir.sh"
 bash "${ROOT}/test/test_bulk_simulated_skip_list.sh"
 
 VERSION_TEXT="$(NO_COLOR=1 java -cp "${ROOT}/build" astralx.Main --version)"
-[[ "$VERSION_TEXT" == *"ASTRAL-X  v1.0.0"* ]]
-[[ "$VERSION_TEXT" == *"Welcome to ASTRAL-X version 1.0.0!"* ]]
+[[ "$VERSION_TEXT" == *"ASTRAL-X  v1.1.0"* ]]
+[[ "$VERSION_TEXT" == *"Welcome to ASTRAL-X version 1.1.0!"* ]]
 [[ "$(NO_COLOR=1 java -cp "${ROOT}/build" astralx.Main -v)" == "$VERSION_TEXT" ]]
 
 VERSION_COLOR="$(env -u NO_COLOR FORCE_COLOR=1 java -cp "${ROOT}/build" astralx.Main --version)"
-WHITE_GREETING="$(printf '\033[97mWelcome to ASTRAL-X version 1.0.0!\033[0m')"
+WHITE_GREETING="$(printf '\033[97mWelcome to ASTRAL-X version 1.1.0!\033[0m')"
 [[ "$VERSION_COLOR" == *"$WHITE_GREETING"* ]]
 
 HELP_TEXT="$(NO_COLOR=1 java -cp "${ROOT}/build" astralx.Main --help 2>&1)"
-[[ "$HELP_TEXT" == *"ASTRAL-X  v1.0.0"* ]]
+[[ "$HELP_TEXT" == *"ASTRAL-X  v1.1.0"* ]]
 [[ "$HELP_TEXT" == *"Usage:"* ]]
 [[ "$HELP_TEXT" == *"--log-file FILE"* ]]
 [[ "$HELP_TEXT" == *"--keep-polytomy-during-inference"* ]]
