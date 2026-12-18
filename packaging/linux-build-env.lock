@@ -1,0 +1,38 @@
+# This file may be used to create an environment using:
+# $ conda create --name <env> --file <this file>
+# platform: linux-64
+@EXPLICIT
+https://conda.anaconda.org/conda-forge/linux-64/libgomp-16.2.0-he0feb66_8.conda#67bdb8e76d3bec81156cb2c710969894
+https://conda.anaconda.org/conda-forge/linux-64/_openmp_mutex-4.5-20_gnu.conda#a9f577daf3de00bca7c3c76c0ecbd1de
+https://conda.anaconda.org/conda-forge/linux-64/ld_impl_linux-64-2.40-hf3520f5_7.conda#b80f2f396ca2c28b8c14c437a4ed1e74
+https://conda.anaconda.org/conda-forge/noarch/kernel-headers_linux-64-3.10.0-he073ed8_18.conda#ad8527bf134a90e1c9ed35fa0b64318c
+https://conda.anaconda.org/conda-forge/noarch/tzdata-2026e-h5d301ff_0.conda#abccc3810d2b97e570dee487f2b46e38
+https://conda.anaconda.org/conda-forge/noarch/sysroot_linux-64-2.17-h0157908_18.conda#460eba7851277ec1fd80a1a24080787a
+https://conda.anaconda.org/conda-forge/linux-64/binutils_impl_linux-64-2.40-ha1999f0_7.conda#3f840c7ed70a96b5ebde8044b2f36f32
+https://conda.anaconda.org/conda-forge/linux-64/binutils-2.40-h4852527_7.conda#df53aa8418f8c289ae9b9665986034f8
+https://conda.anaconda.org/conda-forge/linux-64/binutils_linux-64-2.40-hb3c18ed_4.conda#19286994c03c5207a70c7cfabe294570
+https://conda.anaconda.org/conda-forge/noarch/cuda-version-12.0-hffde075_3.conda#2e05a13ff61e58f502b6f71856f8b10e
+https://conda.anaconda.org/conda-forge/noarch/cuda-cccl_linux-64-12.0.90-ha770c72_1.conda#254c0f2e1ee24b3d198266b7ce2328a4
+https://conda.anaconda.org/conda-forge/noarch/cuda-cudart_linux-64-12.0.107-h59595ed_8.conda#839830d4d2b02950bf6ccf18d252d69f
+https://conda.anaconda.org/conda-forge/linux-64/libgcc-16.2.0-ha9f2e26_8.conda#0301913580532546d44d35f917044f76
+https://conda.anaconda.org/conda-forge/linux-64/libgcc-ng-16.2.0-h69a702a_8.conda#c83489011b87d840f3879e64a98b1396
+https://conda.anaconda.org/conda-forge/linux-64/libstdcxx-16.2.0-h934c35e_8.conda#bff637e9c25b6ebc1e67bbe5eddc8ef1
+https://conda.anaconda.org/conda-forge/linux-64/libstdcxx-ng-16.2.0-hdf11a46_8.conda#3c2241cf25a9de21bfe5c8ab45508332
+https://conda.anaconda.org/conda-forge/linux-64/cuda-cudart-12.0.107-hd3aeb46_8.conda#3a747a8e83767681eba39d7b8957e5fb
+https://conda.anaconda.org/conda-forge/noarch/cuda-cudart-static_linux-64-12.0.107-h59595ed_8.conda#e71cf5ade58fe1b1e100810c79954ffb
+https://conda.anaconda.org/conda-forge/noarch/cuda-cudart-dev_linux-64-12.0.107-h59595ed_8.conda#6515a3cffc47309b99a90498fa4e78d8
+https://conda.anaconda.org/conda-forge/linux-64/cuda-cudart-static-12.0.107-hd3aeb46_8.conda#49ee03313e05cd350b34a41f9da87a69
+https://conda.anaconda.org/conda-forge/linux-64/cuda-cudart-dev-12.0.107-hd3aeb46_8.conda#71f0370eb091bf438e9b75d6c57a59a8
+https://conda.anaconda.org/conda-forge/noarch/cuda-driver-dev_linux-64-12.0.107-h59595ed_8.conda#9fb03e3e3742bd410b6d84d9bcb01144
+https://conda.anaconda.org/conda-forge/noarch/cuda-nvcc-dev_linux-64-12.0.76-ha770c72_1.conda#740d3a1e4006fec4a264db920f5df278
+https://conda.anaconda.org/conda-forge/linux-64/cuda-nvcc-tools-12.0.76-h59595ed_1.conda#6c7e53239c80432b1a0688554a0b2e6c
+https://conda.anaconda.org/conda-forge/linux-64/cuda-nvcc-impl-12.0.76-h59595ed_1.conda#7327628218ec5b5891b92ffd2fc44e2d
+https://conda.anaconda.org/conda-forge/linux-64/cuda-nvcc_linux-64-12.0.76-hba56722_12.conda#0a01db09d33780963c0dc6f1001ffe95
+https://conda.anaconda.org/conda-forge/noarch/libgcc-devel_linux-64-11.4.0-h8f596e0_113.conda#8e1973bcc2b9405e80ed0cad1b9bd607
+https://conda.anaconda.org/conda-forge/linux-64/libsanitizer-11.4.0-h5763a12_13.conda#2c5415ef0640355a2154ebdd8494dc05
+https://conda.anaconda.org/conda-forge/linux-64/gcc_impl_linux-64-11.4.0-h00c12a0_13.conda#84a8282b1e54ec4db2855069a917680d
+https://conda.anaconda.org/conda-forge/linux-64/gcc_linux-64-11.4.0-ha077dfb_4.conda#4486720bf24fecb4a21ab3840433411f
+https://conda.anaconda.org/conda-forge/noarch/libstdcxx-devel_linux-64-11.4.0-h8f596e0_113.conda#511cb3d827a35d3030d42679d286a7cd
+https://conda.anaconda.org/conda-forge/linux-64/gxx_impl_linux-64-11.4.0-h634f3ee_13.conda#aa66d62e50aba20923e0c0121145fcbf
+https://conda.anaconda.org/conda-forge/linux-64/gxx_linux-64-11.4.0-h35bfe5d_4.conda#a3b2fe00ce0def24b147d08db9ac0bde
+https://conda.anaconda.org/conda-forge/linux-64/cuda-nvcc-12.0.76-hba56722_12.conda#66be8f1911fd4e0e8685736dc04544e1
