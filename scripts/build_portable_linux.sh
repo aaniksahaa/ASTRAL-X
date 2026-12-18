@@ -19,8 +19,10 @@ if [[ ! -x "$ENV/bin/nvcc" || ! -x "$ENV/bin/jpackage" ]]; then
   if [[ -s "$LOCK" ]]; then "$MM" create -y -q -p "$ENV" -f "$LOCK"
   else "$MM" create -y -q -p "$ENV" -f "$ROOT/packaging/linux-build-env.yml"; fi
 fi
+set +u   # the activation scripts read variables that may be unset
 eval "$("$MM" shell hook -s bash)"
 micromamba activate "$ENV"
+set -u
 # the conda-forge activation scripts set CC/CXX (sysroot 2.17), NVCC_PREPEND_FLAGS (-ccbin $CXX) and JAVA_HOME
 echo "toolchain: $("$CXX" --version | head -n 1); $(nvcc --version | tail -n 1); $(javac -version 2>&1)"
 echo "sysroot glibc: $(ls "$ENV"/x86_64-conda-linux-gnu/sysroot/lib64/libc-*.so 2>/dev/null | sed 's/.*libc-\(.*\)\.so/\1/')"
