@@ -22,3 +22,6 @@ dist/
 
 # Python bytecode caches
 __pycache__/
+
+# Toolchain of scripts/build_portable_linux.sh
+.build-env/
