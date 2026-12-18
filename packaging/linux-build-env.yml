@@ -1,6 +1,7 @@
 # Toolchain of the Linux x86-64 release (scripts/build_portable_linux.sh): conda-forge compilers on the glibc 2.17
-# sysroot, the CUDA 12.0 compiler and runtime, and an OpenJDK 21 built for the same glibc. The release built with it
-# runs on any Linux distribution with glibc 2.17 or newer. packaging/linux-build-env.lock pins the exact packages.
+# sysroot and the CUDA 12.0 compiler and runtime, for the native libraries. The JDK (Temurin, also for glibc 2.17) is
+# pinned in linux-build-jdk.txt. The release built with them runs on any Linux distribution with glibc 2.17 or newer.
+# packaging/linux-build-env.lock pins the exact packages.
 name: astralx-build
 channels:
   - conda-forge
@@ -13,4 +14,3 @@ dependencies:
   - cuda-nvcc=12.0
   - cuda-cudart-dev=12.0
   - cuda-cudart-static=12.0
-  - openjdk=21

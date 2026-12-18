@@ -1,0 +1,4 @@
+# JDK of the Linux x86-64 release (scripts/build_portable_linux.sh): Eclipse Temurin, built for glibc 2.17. It provides
+# javac, the bundled Java runtime (jlink) and the application launcher (jpackage). URL, then sha256.
+https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz
+bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e
