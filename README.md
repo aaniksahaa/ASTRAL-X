@@ -18,7 +18,8 @@ Download the archive for your platform (for example
 `astralx-1.1.1-linux-x86_64.tar.gz`) from the GitHub Releases page. The archive
 is self-contained: it bundles its own Java runtime and, on Linux and Windows,
 the CUDA libraries, so no Java installation, CUDA toolkit, or repository clone
-is needed. Extract it and run the bundled 37-taxon example:
+is needed. The Linux archive runs on any distribution with glibc 2.17 or
+newer. Extract it and run the bundled 37-taxon example:
 
 ```bash
 tar -xzf astralx-1.1.1-linux-x86_64.tar.gz
@@ -704,6 +705,17 @@ packaging, smoke testing, checksumming, and manifest generation:
 ```
 
 The newly built application and release files are written under `dist/1.1.1/`.
+
+On Linux, the build uses the host's compilers and JDK, so the result needs the
+host's glibc. Release archives are built instead in a pinned toolchain
+(`packaging/linux-build-env.lock`: compilers on the glibc 2.17 sysroot and
+CUDA 12.0; `packaging/linux-build-jdk.txt`: Eclipse Temurin JDK 21), which
+`micromamba` creates on first use:
+
+```bash
+./scripts/build_portable_linux.sh --with-cuda --version 1.1.1
+```
+
 On Linux x86-64, you may relink the `astralx` command to the newly generated
 application:
 
